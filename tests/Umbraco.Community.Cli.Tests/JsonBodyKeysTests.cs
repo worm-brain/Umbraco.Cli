@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Umbraco.Community.Cli.Commands;
 using Umbraco.Community.Cli.Infrastructure;
 
 namespace Umbraco.Community.Cli.Tests;
@@ -83,5 +84,25 @@ public class JsonBodyKeysTests
                 + "--allow-unknown-keys to ignore them instead.",
             error.Message
         );
+    }
+
+    [Fact]
+    public void Parse_KeyRepeatedInANestedObject_FailsNamingItsPath()
+    {
+        var ex = Assert.Throws<InvalidInputException>(() =>
+            JsonBodyKeys.Parse("""{ "variants": [{ "name": "a", "name": "b" }] }""")
+        );
+
+        Assert.Contains("$.variants[0].name", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Parse_SameKeyInSeparateObjects_IsNotARepeat()
+    {
+        var body = JsonBodyKeys.Parse(
+            """{ "a": { "x": 1 }, "b": { "x": 2 }, "c": [{ "x": 1 }, { "x": 2 }] }"""
+        );
+
+        Assert.Equal(2, body!["c"]![1]!["x"]!.GetValue<int>());
     }
 }

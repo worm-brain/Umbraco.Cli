@@ -280,6 +280,61 @@ public class ContentUpdateCommandTests
         Assert.Equal((0, "Kept"), (exit, fake.LastUpdate!.Value.Request.Variants.Single().Name));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" --allow-unknown-keys")]
+    public async Task Update_JsonBodyWithARepeatedKey_FailsAsInvalidArgumentAndSendsNothing(
+        string flag
+    )
+    {
+        // Arrange
+        var fake = new FakeUmbracoManagementClient();
+
+        // Act
+        var (exit, _, err) = await RunCapturingAsync(
+            fake,
+            $"content update {Id} --json-body {{body}}{flag}",
+            """{"values":[],"values":[]}"""
+        );
+
+        // Assert
+        var error = System.Text.Json.Nodes.JsonNode.Parse(err)!;
+        Assert.Equal(
+            (1, "invalid_argument", true, true),
+            (
+                exit,
+                error["category"]!.GetValue<string>(),
+                error["message"]!.GetValue<string>().Contains("$.values", StringComparison.Ordinal),
+                fake.LastUpdate is null
+            )
+        );
+    }
+
+    [Fact]
+    public async Task Create_JsonBodyWithARepeatedKey_FailsAsInvalidArgumentAndSendsNothing()
+    {
+        var fake = new FakeUmbracoManagementClient();
+
+        var (exit, _, err) = await RunCapturingAsync(
+            fake,
+            "content create --json-body {body}",
+            """{"contentType":{"alias":"blogPost"},"variants":[{"name":"P","name":"Q"}]}"""
+        );
+
+        var error = System.Text.Json.Nodes.JsonNode.Parse(err)!;
+        Assert.Equal(
+            (1, "invalid_argument", true, true),
+            (
+                exit,
+                error["category"]!.GetValue<string>(),
+                error["message"]!
+                    .GetValue<string>()
+                    .Contains("$.variants[0].name", StringComparison.Ordinal),
+                fake.LastCreate is null
+            )
+        );
+    }
+
     [Fact]
     public async Task Update_AllowUnknownKeysWithoutABody_IsAParseError()
     {

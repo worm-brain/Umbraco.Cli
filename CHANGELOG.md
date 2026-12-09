@@ -22,6 +22,9 @@ section as the GitHub Release notes.
   output are still accepted. On these commands `--allow-unknown-keys` ignores the unknown keys
   instead of failing; it cannot send them. Their `--schema` now marks every object
   `additionalProperties: false`.
+- On all of the commands above, a `--json-body` that repeats a key within one object, at any depth,
+  now fails with `invalid_argument` naming each repeated key's JSON path, and sends nothing, with
+  or without `--allow-unknown-keys`. The last copy used to win without a word.
 - The CLI runs on .NET 10: install the .NET 10 SDK or runtime before updating. .NET 9 support ends
   in November 2026, and Umbraco 17 sites already run on .NET 10.
 - The tool's assembly is now `Umbraco.Community.Cli.dll`, matching the package name. The package id

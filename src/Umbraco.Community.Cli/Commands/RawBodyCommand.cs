@@ -504,12 +504,13 @@ public static class RawBodyCommand
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The parsed body.</returns>
     /// <exception cref="InvalidOperationException">The input is not valid JSON.</exception>
+    /// <exception cref="InvalidInputException">The body repeats a key within one object.</exception>
     public static async Task<JsonNode> ReadBodyAsync(
         JsonBodyOption body,
         ParseResult parseResult,
         CancellationToken ct
     ) =>
-        JsonNode.Parse(await body.ReadAsync(parseResult, ct))
+        JsonBodyKeys.Parse(await body.ReadAsync(parseResult, ct))
         ?? throw new InvalidInputException(
             "--json-body did not contain a JSON object. Run with --example to print a real one."
         );

@@ -24,7 +24,7 @@ public static class ContentCreateCommand
     /// </param>
     /// <returns>The request.</returns>
     /// <exception cref="InvalidInputException">
-    /// The body is not a JSON object, names no document type, its id contradicts <c>--id</c>, or a
+    /// The body is not a JSON object, repeats a key, names no document type, its id contradicts <c>--id</c>, or a
     /// value still holds an <c>--example</c> placeholder (#376), or a field has the wrong type (#459),
     /// or it has a key that neither the create schema nor <c>content get</c>'s output defines (#474).
     /// </exception>
@@ -34,7 +34,7 @@ public static class ContentCreateCommand
         bool allowUnknownKeys = false
     )
     {
-        if (JsonNode.Parse(json) is not JsonObject obj)
+        if (JsonBodyKeys.Parse(json) is not JsonObject obj)
             throw new InvalidInputException("--json-body did not contain a JSON object.");
 
         // Checked before documentType is renamed, so a path names the key as the caller wrote it.

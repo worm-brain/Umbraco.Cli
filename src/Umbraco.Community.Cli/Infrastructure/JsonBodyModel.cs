@@ -45,8 +45,8 @@ public static partial class JsonBodyModel
     /// <param name="json">The body text.</param>
     /// <returns>The request, or null for a literal <c>null</c> body.</returns>
     /// <exception cref="JsonException">The text is not valid JSON (the parser's message, which names no type).</exception>
-    /// <exception cref="InvalidInputException">A field has the wrong type or a required key is missing.</exception>
-    public static T? Deserialize<T>(string json) => Deserialize<T>(JsonNode.Parse(json));
+    /// <exception cref="InvalidInputException">A key is repeated, a field has the wrong type, or a required key is missing.</exception>
+    public static T? Deserialize<T>(string json) => Deserialize<T>(JsonBodyKeys.Parse(json));
 
     /// <summary>Reads a parsed <c>--json-body</c> as <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">The request type.</typeparam>
@@ -78,7 +78,7 @@ public static partial class JsonBodyModel
     /// <param name="readShapes">The types whose output is also accepted as this body.</param>
     /// <returns>The request, or null for a literal <c>null</c> body.</returns>
     /// <exception cref="JsonException">The text is not valid JSON.</exception>
-    /// <exception cref="InvalidInputException">A key is unknown, a field has the wrong type, or a required key is missing.</exception>
+    /// <exception cref="InvalidInputException">A key is repeated or unknown, a field has the wrong type, or a required key is missing.</exception>
     public static T? Deserialize<T>(
         string json,
         bool allowUnknownKeys,
@@ -86,7 +86,7 @@ public static partial class JsonBodyModel
         params Type[] readShapes
     )
     {
-        var body = JsonNode.Parse(json);
+        var body = JsonBodyKeys.Parse(json);
         if (body is not null && !allowUnknownKeys)
             CheckKeys<T>(body, schema, readShapes);
         return Deserialize<T>(body);

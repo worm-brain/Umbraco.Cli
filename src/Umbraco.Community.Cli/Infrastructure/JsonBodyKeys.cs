@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Umbraco.Community.Cli.Commands;
 
@@ -40,6 +42,105 @@ public static class JsonBodyKeys
         var unknown = new List<string>();
         Walk(body, [.. schemas.Select(s => new Candidate(s, s))], "$", unknown);
         return unknown;
+    }
+
+    /// <summary>
+    /// Parses a <c>--json-body</c>, failing on a key repeated within one object, at any depth.
+    /// <see cref="JsonNode.Parse(string, JsonNodeOptions?, JsonDocumentOptions)"/> accepts such a
+    /// body but throws an <see cref="ArgumentException"/> on first enumerating the object, which
+    /// surfaced as an <c>internal</c> error; and which copy a reader keeps is not defined, so the
+    /// body is refused rather than one copy chosen. Every checked body is parsed here, before its
+    /// keys are checked, so <c>--allow-unknown-keys</c> does not skip this.
+    /// </summary>
+    /// <param name="json">The body text.</param>
+    /// <returns>The parsed body, or null for a literal <c>null</c>.</returns>
+    /// <exception cref="JsonException">The text is not valid JSON (the parser's own message).</exception>
+    /// <exception cref="InvalidInputException">A key is repeated; the message names each one's JSON path.</exception>
+    public static JsonNode? Parse(string json)
+    {
+        // Parsed first, so invalid JSON fails exactly as before; the scan below then only sees
+        // valid JSON. (.NET 10's AllowDuplicateProperties = false would refuse the body too, but
+        // its message names no path.)
+        var body = JsonNode.Parse(json);
+        var repeated = FindRepeated(json);
+        if (repeated.Count > 0)
+            throw new InvalidInputException(
+                $"--json-body repeats {(repeated.Count == 1 ? "a key" : "keys")} within one "
+                    + $"object: {string.Join(", ", repeated)}. Give each key once."
+            );
+        return body;
+    }
+
+    /// <summary>
+    /// The JSON path of each key that appears more than once in the same object, in document
+    /// order, each listed once however often it repeats.
+    /// </summary>
+    /// <param name="json">Valid JSON text.</param>
+    /// <returns>The paths, or an empty list.</returns>
+    private static List<string> FindRepeated(string json)
+    {
+        var repeated = new List<string>();
+        var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(json));
+        // One frame per open object or array: its path, plus the keys seen (object) or the next
+        // index (array), so each value's path can be built as the reader reaches it.
+        var frames = new Stack<Frame>();
+        while (reader.Read())
+        {
+            switch (reader.TokenType)
+            {
+                case JsonTokenType.PropertyName:
+                    var top = frames.Peek();
+                    top.Key = reader.GetString()!;
+                    var path = Child(top.Path, top.Key);
+                    if (!top.Keys!.Add(top.Key) && !repeated.Contains(path))
+                        repeated.Add(path);
+                    break;
+                case JsonTokenType.StartObject:
+                    frames.Push(new Frame(ValuePath(frames), []));
+                    break;
+                case JsonTokenType.StartArray:
+                    frames.Push(new Frame(ValuePath(frames), null));
+                    break;
+                case JsonTokenType.EndObject:
+                case JsonTokenType.EndArray:
+                    frames.Pop();
+                    break;
+                default:
+                    // A scalar still takes up an array slot.
+                    ValuePath(frames);
+                    break;
+            }
+        }
+        return repeated;
+    }
+
+    /// <summary>The path of the value the reader has just reached, advancing an array's index.</summary>
+    /// <param name="frames">The open objects and arrays.</param>
+    /// <returns>The value's JSON path.</returns>
+    private static string ValuePath(Stack<Frame> frames)
+    {
+        if (frames.Count == 0)
+            return "$";
+        var parent = frames.Peek();
+        return parent.Keys is null
+            ? $"{parent.Path}[{parent.Index++}]"
+            : Child(parent.Path, parent.Key);
+    }
+
+    /// <summary>An open object (with <see cref="Keys"/>) or array (without) during the scan.</summary>
+    /// <param name="path">Its JSON path.</param>
+    /// <param name="keys">The keys seen so far for an object; null for an array.</param>
+    private sealed class Frame(string path, HashSet<string>? keys)
+    {
+        public string Path { get; } = path;
+
+        public HashSet<string>? Keys { get; } = keys;
+
+        /// <summary>The key last read, whose value comes next.</summary>
+        public string Key { get; set; } = "";
+
+        /// <summary>The next item's index, for an array.</summary>
+        public int Index { get; set; }
     }
 
     /// <summary>
