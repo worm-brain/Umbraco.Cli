@@ -546,8 +546,7 @@ public static class RawBodyCommand
             : throw JsonBodyKeys.Error(
                 unknown,
                 $"the {noun.Singular} {(update ? "update" : "create")} schema",
-                "Umbraco",
-                "send it as it is"
+                typed: false
             );
     }
 

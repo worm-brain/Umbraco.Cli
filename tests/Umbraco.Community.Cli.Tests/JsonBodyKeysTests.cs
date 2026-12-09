@@ -69,19 +69,44 @@ public class JsonBodyKeysTests
     }
 
     [Fact]
-    public void Error_SeveralKeys_ListsThemAndNamesBothWaysOut()
+    public void Error_OneKeyInATypedBody_SaysTheCliWouldDropIt()
+    {
+        var error = JsonBodyKeys.Error(["$.a"], "the content update schema", typed: true);
+
+        Assert.Equal(
+            "--json-body has a key the content update schema does not define: $.a. "
+                + "The CLI would drop it before sending the body. Run with --schema to see the "
+                + "body's shape, or pass --allow-unknown-keys to drop it and carry on.",
+            error.Message
+        );
+    }
+
+    [Fact]
+    public void Error_SeveralKeysInATypedBody_SaysTheCliWouldDropThem()
     {
         var error = JsonBodyKeys.Error(
             ["$.a", "$.b[0].c"],
             "the content update schema",
-            "The CLI",
-            "ignore them instead"
+            typed: true
         );
 
         Assert.Equal(
             "--json-body has keys the content update schema does not define: $.a, $.b[0].c. "
-                + "The CLI would ignore them. Run with --schema to see the body's shape, or pass "
-                + "--allow-unknown-keys to ignore them instead.",
+                + "The CLI would drop them before sending the body. Run with --schema to see the "
+                + "body's shape, or pass --allow-unknown-keys to drop them and carry on.",
+            error.Message
+        );
+    }
+
+    [Fact]
+    public void Error_OneKeyInASchemaNounBody_SaysUmbracoWouldIgnoreIt()
+    {
+        var error = JsonBodyKeys.Error(["$.a"], "the template update schema", typed: false);
+
+        Assert.Equal(
+            "--json-body has a key the template update schema does not define: $.a. "
+                + "Umbraco would ignore it. Run with --schema to see the body's shape, or pass "
+                + "--allow-unknown-keys to send the body as it is.",
             error.Message
         );
     }

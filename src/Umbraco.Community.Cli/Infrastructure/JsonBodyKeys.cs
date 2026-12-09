@@ -148,21 +148,28 @@ public static class JsonBodyKeys
     /// </summary>
     /// <param name="unknown">The unknown keys' paths, from <see cref="FindUnknown"/>.</param>
     /// <param name="schema">Which schema they are missing from, e.g. <c>the document type update schema</c>.</param>
-    /// <param name="ignoredBy">Who would drop them: <c>Umbraco</c>, or <c>the CLI</c> for a typed body.</param>
-    /// <param name="allowEffect">What <c>--allow-unknown-keys</c> does instead, e.g. <c>send it as it is</c>.</param>
+    /// <param name="typed">
+    /// True for a body the CLI reads into its own request (content, media, blueprints): the CLI
+    /// would drop the keys, and <c>--allow-unknown-keys</c> drops them and carries on (ADR 0012).
+    /// False for a schema noun's body, which is sent as written: Umbraco would ignore the keys,
+    /// and the flag sends the body as it is (ADR 0011).
+    /// </param>
     /// <returns>The exception to throw.</returns>
     public static InvalidInputException Error(
         IReadOnlyList<string> unknown,
         string schema,
-        string ignoredBy,
-        string allowEffect
+        bool typed
     )
     {
-        var one = unknown.Count == 1;
+        var them = unknown.Count == 1 ? "it" : "them";
+        var consequence = typed
+            ? $"The CLI would drop {them} before sending the body."
+            : $"Umbraco would ignore {them}.";
+        var allowEffect = typed ? $"drop {them} and carry on" : "send the body as it is";
         return new InvalidInputException(
-            $"--json-body has {(one ? "a key" : "keys")} {schema} does not define: "
-                + $"{string.Join(", ", unknown)}. {ignoredBy} would ignore {(one ? "it" : "them")}. "
-                + $"Run with --schema to see the body's shape, or pass --allow-unknown-keys to {allowEffect}."
+            $"--json-body has {(unknown.Count == 1 ? "a key" : "keys")} {schema} does not define: "
+                + $"{string.Join(", ", unknown)}. {consequence} Run with --schema to see the "
+                + $"body's shape, or pass --allow-unknown-keys to {allowEffect}."
         );
     }
 

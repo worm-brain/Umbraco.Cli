@@ -113,9 +113,7 @@ public static partial class JsonBodyModel
             [JsonBodySchema.For<T>(), .. readShapes.Select(JsonBodySchema.For)]
         );
         if (unknown.Count > 0)
-            // The body never reaches Umbraco as JSON, so --allow-unknown-keys cannot send these
-            // keys: it only restores the old behaviour of dropping them.
-            throw JsonBodyKeys.Error(unknown, schema, "The CLI", "ignore them instead");
+            throw JsonBodyKeys.Error(unknown, schema, typed: true);
     }
 
     /// <summary>
