@@ -157,17 +157,14 @@ public partial class HelpTextTests
 
         var missing = new List<string>();
         args = AnglePlaceholder()
-            .Replace(
-                args,
-                m =>
-                {
-                    // Anything in angle brackets outside the vocabulary is reported, not guessed at.
-                    if (ExamplePlaceholders.Values.TryGetValue(m.Value, out var value))
-                        return value;
-                    missing.Add(m.Value);
-                    return m.Value;
-                }
-            );
+            .Replace(args, m =>
+            {
+                // Anything in angle brackets outside the vocabulary is reported, not guessed at.
+                if (ExamplePlaceholders.Values.TryGetValue(m.Value, out var value))
+                    return value;
+                missing.Add(m.Value);
+                return m.Value;
+            });
         unknown = missing;
         return args;
     }

@@ -19,9 +19,8 @@ public sealed partial class UmbracoManagementClient
         Guid id,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            () => GetRawJsonAsync($"umbraco/management/api/v1/{SchemaSegment(kind)}/{id}", ct)
+        GuardedApiAsync(ct, () =>
+            GetRawJsonAsync($"umbraco/management/api/v1/{SchemaSegment(kind)}/{id}", ct)
         );
 
     /// <inheritdoc />
@@ -30,15 +29,13 @@ public sealed partial class UmbracoManagementClient
         JsonNode body,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            () =>
-                SendRawJsonAsync(
-                    Method.POST,
-                    $"umbraco/management/api/v1/{SchemaSegment(kind)}",
-                    body,
-                    ct
-                )
+        GuardedApiAsync(ct, () =>
+            SendRawJsonAsync(
+                Method.POST,
+                $"umbraco/management/api/v1/{SchemaSegment(kind)}",
+                body,
+                ct
+            )
         );
 
     /// <inheritdoc />
@@ -48,31 +45,25 @@ public sealed partial class UmbracoManagementClient
         JsonNode body,
         WriteMode mode = WriteMode.Merge,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                if (body is not JsonObject patch)
-                    throw new InvalidArgumentException(
-                        "--json-body did not contain a JSON object."
-                    );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            if (body is not JsonObject patch)
+                throw new InvalidArgumentException("--json-body did not contain a JSON object.");
 
-                var path = $"umbraco/management/api/v1/{SchemaSegment(kind)}/{id}";
-                var merged =
-                    mode == WriteMode.Replace
-                        ? patch
-                        : Overlay(
-                            await GetRawJsonAsync(path, ct) as JsonObject
-                                ?? throw new ApiException(
-                                    $"The {kind.Noun()} body was not a JSON object."
-                                ),
-                            patch
-                        );
-                await SendRawJsonAsync(Method.PUT, path, merged, ct);
-                return Empty.Value;
-            }
-        );
+            var path = $"umbraco/management/api/v1/{SchemaSegment(kind)}/{id}";
+            var merged =
+                mode == WriteMode.Replace
+                    ? patch
+                    : Overlay(
+                        await GetRawJsonAsync(path, ct) as JsonObject
+                            ?? throw new ApiException(
+                                $"The {kind.Noun()} body was not a JSON object."
+                            ),
+                        patch
+                    );
+            await SendRawJsonAsync(Method.PUT, path, merged, ct);
+            return Empty.Value;
+        });
 
     /// <summary>
     /// Lays <paramref name="patch"/>'s top-level keys over <paramref name="current"/>: a key in the

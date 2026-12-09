@@ -89,10 +89,8 @@ public sealed class BulkRequestCountTests : IDisposable
     private (HttpCli Cli, string IdFile) SiteWithDocuments(int count = Ids)
     {
         var documents = new FakeTree();
-        var ids = documents.AddMany(
-            count,
-            null,
-            i => FakeUmbraco.DocumentItem($"Page {i}", Guid.NewGuid())
+        var ids = documents.AddMany(count, null, i =>
+            FakeUmbraco.DocumentItem($"Page {i}", Guid.NewGuid())
         );
         var file = Path.Combine(_dir, "ids.txt");
         File.WriteAllLines(file, ids.Select(id => id.ToString()));

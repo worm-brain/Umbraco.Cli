@@ -66,8 +66,7 @@ public static class ContentCreateCommand
                         + "replace it with a real id, or remove the entry."
                 );
 
-        var request =
-            JsonBodyModel.Deserialize<CreateContentRequest>(obj)
+        var request = JsonBodyModel.Deserialize<CreateContentRequest>(obj)
             ?? throw new InvalidInputException("Invalid JSON body.");
 
         return request with

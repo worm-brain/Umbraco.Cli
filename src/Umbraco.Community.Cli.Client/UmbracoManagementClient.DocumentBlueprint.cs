@@ -26,62 +26,58 @@ public sealed partial class UmbracoManagementClient
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // No collection GET exists on /document-blueprint: the tree root/children endpoints
+            // are the only listing surface. Root when no parent, children under a folder.
+            var tree = _api.Umbraco.Management.Api.V1.Tree.DocumentBlueprint;
+            var paged = parentId is { } pid
+                ? await tree.Children.GetAsync(
+                    c =>
+                    {
+                        c.QueryParameters.ParentId = pid;
+                        c.QueryParameters.Skip = skip;
+                        c.QueryParameters.Take = take;
+                    },
+                    ct
+                )
+                : await tree.Root.GetAsync(
+                    c =>
+                    {
+                        c.QueryParameters.Skip = skip;
+                        c.QueryParameters.Take = take;
+                    },
+                    ct
+                );
+            // One row at a time: the tree row carries only the type id, so the alias is looked
+            // up from the (not thread-safe) cache, as content list does (#361).
+            var items = new List<DocumentBlueprintTreeItem>();
+            foreach (var i in paged?.Items ?? [])
+                items.Add(
+                    new DocumentBlueprintTreeItem
+                    {
+                        Id = i.Id ?? Guid.Empty,
+                        Name = i.Name ?? "",
+                        DocumentType = i.DocumentType?.Id is { } dtId
+                            ? new ContentTypeRef
+                            {
+                                Id = dtId,
+                                Alias = await DocumentTypeAliasAsync(dtId, ct),
+                            }
+                            : null,
+                        IsFolder = i.IsFolder ?? false,
+                        HasChildren = i.HasChildren ?? false,
+                        Parent = i.Parent?.Id is { } pId
+                            ? new ContentParentReference { Id = pId }
+                            : null,
+                    }
+                );
+            return new PagedResponse<DocumentBlueprintTreeItem>
             {
-                // No collection GET exists on /document-blueprint: the tree root/children endpoints
-                // are the only listing surface. Root when no parent, children under a folder.
-                var tree = _api.Umbraco.Management.Api.V1.Tree.DocumentBlueprint;
-                var paged = parentId is { } pid
-                    ? await tree.Children.GetAsync(
-                        c =>
-                        {
-                            c.QueryParameters.ParentId = pid;
-                            c.QueryParameters.Skip = skip;
-                            c.QueryParameters.Take = take;
-                        },
-                        ct
-                    )
-                    : await tree.Root.GetAsync(
-                        c =>
-                        {
-                            c.QueryParameters.Skip = skip;
-                            c.QueryParameters.Take = take;
-                        },
-                        ct
-                    );
-                // One row at a time: the tree row carries only the type id, so the alias is looked
-                // up from the (not thread-safe) cache, as content list does (#361).
-                var items = new List<DocumentBlueprintTreeItem>();
-                foreach (var i in paged?.Items ?? [])
-                    items.Add(
-                        new DocumentBlueprintTreeItem
-                        {
-                            Id = i.Id ?? Guid.Empty,
-                            Name = i.Name ?? "",
-                            DocumentType = i.DocumentType?.Id is { } dtId
-                                ? new ContentTypeRef
-                                {
-                                    Id = dtId,
-                                    Alias = await DocumentTypeAliasAsync(dtId, ct),
-                                }
-                                : null,
-                            IsFolder = i.IsFolder ?? false,
-                            HasChildren = i.HasChildren ?? false,
-                            Parent = i.Parent?.Id is { } pId
-                                ? new ContentParentReference { Id = pId }
-                                : null,
-                        }
-                    );
-                return new PagedResponse<DocumentBlueprintTreeItem>
-                {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = items,
-                };
-            }
-        );
+                Total = (int)(paged?.Total ?? 0),
+                Items = items,
+            };
+        });
 
     // ── Read (raw, full fidelity) ────────────────────────────────────────────────
 
@@ -96,14 +92,12 @@ public sealed partial class UmbracoManagementClient
         Guid id,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-                await WithBlueprintNameAndParentAsync(
-                    await GetRawJsonAsync($"{BlueprintPath}/{id}", ct),
-                    id,
-                    ct
-                )
+        GuardedApiAsync(ct, async () =>
+            await WithBlueprintNameAndParentAsync(
+                await GetRawJsonAsync($"{BlueprintPath}/{id}", ct),
+                id,
+                ct
+            )
         );
 
     /// <summary>
@@ -145,27 +139,23 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<JsonNode>> ScaffoldDocumentBlueprintAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var body = await GetRawJsonAsync($"{BlueprintPath}/{id}/scaffold", ct);
+
+            // The scaffold is a body for a NEW document, but Umbraco returns it with the
+            // blueprint's own id. Dropped here, so a create can keep a body's id like every
+            // other create does (#299) and a piped scaffold still makes a new document.
+            if (body is JsonObject obj)
             {
-                var body = await GetRawJsonAsync($"{BlueprintPath}/{id}/scaffold", ct);
+                obj.Remove("id");
 
-                // The scaffold is a body for a NEW document, but Umbraco returns it with the
-                // blueprint's own id. Dropped here, so a create can keep a body's id like every
-                // other create does (#299) and a piped scaffold still makes a new document.
-                if (body is JsonObject obj)
-                {
-                    obj.Remove("id");
-
-                    // The document type's alias, as content get shows it (#361). A create reads
-                    // the type by its id when both are given, so the piped body is unaffected.
-                    await AddDocumentTypeAliasAsync(obj, ct);
-                }
-                return body;
+                // The document type's alias, as content get shows it (#361). A create reads
+                // the type by its id when both are given, so the piped body is unaffected.
+                await AddDocumentTypeAliasAsync(obj, ct);
             }
-        );
+            return body;
+        });
 
     // ── Create ───────────────────────────────────────────────────────────────────
 
@@ -173,44 +163,37 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<JsonNode>> CreateDocumentBlueprintAsync(
         CreateDocumentBlueprintRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // A GUID document-type reference is used directly; an alias is resolved to its id.
+            var reference =
+                request.DocumentType.Id != Guid.Empty
+                    ? request.DocumentType.Id.ToString()
+                    : request.DocumentType.Alias;
+            var documentTypeId = await IdOfAsync(EntityKind.DocumentType, reference, ct);
+
+            var id = request.Id ?? Guid.NewGuid();
+
+            // As for content create (#228): a culture-less variant on a type that varies by
+            // culture gets the default language.
+            var variants = await FillCultureAsync(request.Variants, () =>
+                DocumentTypeCultureAsync(documentTypeId, ct)
+            );
+
+            var body = new Gen.CreateDocumentBlueprintRequestModel
             {
-                // A GUID document-type reference is used directly; an alias is resolved to its id.
-                var reference =
-                    request.DocumentType.Id != Guid.Empty
-                        ? request.DocumentType.Id.ToString()
-                        : request.DocumentType.Alias;
-                var documentTypeId = await IdOfAsync(EntityKind.DocumentType, reference, ct);
-
-                var id = request.Id ?? Guid.NewGuid();
-
-                // As for content create (#228): a culture-less variant on a type that varies by
-                // culture gets the default language.
-                var variants = await FillCultureAsync(
-                    request.Variants,
-                    () => DocumentTypeCultureAsync(documentTypeId, ct)
-                );
-
-                var body = new Gen.CreateDocumentBlueprintRequestModel
-                {
-                    Id = id,
-                    DocumentType = new Gen.ReferenceByIdModel { Id = documentTypeId },
-                    Parent = request.Parent is { } p
-                        ? new Gen.ReferenceByIdModel { Id = p.Id }
-                        : null,
-                    Variants = MapVariants(variants),
-                    Values = MapValues(request.Values),
-                };
-                await _api.Umbraco.Management.Api.V1.DocumentBlueprint.PostAsync(
-                    body,
-                    cancellationToken: ct
-                );
-                return await HydrateBlueprintAsync(id, ct);
-            }
-        );
+                Id = id,
+                DocumentType = new Gen.ReferenceByIdModel { Id = documentTypeId },
+                Parent = request.Parent is { } p ? new Gen.ReferenceByIdModel { Id = p.Id } : null,
+                Variants = MapVariants(variants),
+                Values = MapValues(request.Values),
+            };
+            await _api.Umbraco.Management.Api.V1.DocumentBlueprint.PostAsync(
+                body,
+                cancellationToken: ct
+            );
+            return await HydrateBlueprintAsync(id, ct);
+        });
 
     /// <inheritdoc />
     /// <remarks>
@@ -223,68 +206,62 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<JsonNode>> CreateDocumentBlueprintFromDocumentAsync(
         CreateBlueprintFromDocumentRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var id = request.Id ?? Guid.NewGuid();
+            var body = new Gen.CreateDocumentBlueprintFromDocumentRequestModel
             {
-                var id = request.Id ?? Guid.NewGuid();
-                var body = new Gen.CreateDocumentBlueprintFromDocumentRequestModel
-                {
-                    Id = id,
-                    Document = new Gen.ReferenceByIdModel { Id = request.Document },
-                    Name = request.Name,
-                    Parent = request.Parent is { } p
-                        ? new Gen.ReferenceByIdModel { Id = p.Id }
-                        : null,
-                };
-                await _api.Umbraco.Management.Api.V1.DocumentBlueprint.FromDocument.PostAsync(
-                    body,
-                    cancellationToken: ct
-                );
+                Id = id,
+                Document = new Gen.ReferenceByIdModel { Id = request.Document },
+                Name = request.Name,
+                Parent = request.Parent is { } p ? new Gen.ReferenceByIdModel { Id = p.Id } : null,
+            };
+            await _api.Umbraco.Management.Api.V1.DocumentBlueprint.FromDocument.PostAsync(
+                body,
+                cancellationToken: ct
+            );
 
-                // The blueprint now exists, so a failure from here on must say so and name it:
-                // otherwise a retry without --id makes a second one.
-                var step = "";
-                try
+            // The blueprint now exists, so a failure from here on must say so and name it:
+            // otherwise a retry without --id makes a second one.
+            var step = "";
+            try
+            {
+                // The parent in the body is ignored, so put the blueprint where it was asked
+                // to go. The blueprint body has no parent to check first, so it always moves.
+                if (request.Parent is { } parent)
                 {
-                    // The parent in the body is ignored, so put the blueprint where it was asked
-                    // to go. The blueprint body has no parent to check first, so it always moves.
-                    if (request.Parent is { } parent)
-                    {
-                        step = $"was left at the root: moving it under {parent.Id} failed";
-                        await _api
-                            .Umbraco.Management.Api.V1.DocumentBlueprint[id]
-                            .Move.PutAsync(
-                                new Gen.MoveDocumentBlueprintRequestModel
-                                {
-                                    Target = new Gen.ReferenceByIdModel { Id = parent.Id },
-                                },
-                                cancellationToken: ct
-                            );
-                    }
-
-                    step = "kept the source document's names: renaming its variants failed";
-                    await RenameEveryVariantAsync(id, request.Name, ct);
-                }
-                catch (ApiException ex)
-                {
-                    var (status, message) = Describe(ex);
-                    throw new ApiException(
-                        $"Blueprint {id} was created, but {step}: {message.TrimEnd('.')}. "
-                            + "Fix it with 'document-blueprint move' or 'document-blueprint update'."
-                    )
-                    {
-                        ResponseStatusCode = status,
-                    };
+                    step = $"was left at the root: moving it under {parent.Id} failed";
+                    await _api
+                        .Umbraco.Management.Api.V1.DocumentBlueprint[id]
+                        .Move.PutAsync(
+                            new Gen.MoveDocumentBlueprintRequestModel
+                            {
+                                Target = new Gen.ReferenceByIdModel { Id = parent.Id },
+                            },
+                            cancellationToken: ct
+                        );
                 }
 
-                var hydrated = await HydrateBlueprintAsync(id, ct);
-                if (hydrated is JsonObject result && request.Name is { Length: > 0 } name)
-                    result["name"] = name;
-                return hydrated;
+                step = "kept the source document's names: renaming its variants failed";
+                await RenameEveryVariantAsync(id, request.Name, ct);
             }
-        );
+            catch (ApiException ex)
+            {
+                var (status, message) = Describe(ex);
+                throw new ApiException(
+                    $"Blueprint {id} was created, but {step}: {message.TrimEnd('.')}. "
+                        + "Fix it with 'document-blueprint move' or 'document-blueprint update'."
+                )
+                {
+                    ResponseStatusCode = status,
+                };
+            }
+
+            var hydrated = await HydrateBlueprintAsync(id, ct);
+            if (hydrated is JsonObject result && request.Name is { Length: > 0 } name)
+                result["name"] = name;
+            return hydrated;
+        });
 
     /// <summary>
     /// Gives every variant of a blueprint the same name (#240), in one merged PUT. Nothing is sent
@@ -335,68 +312,53 @@ public sealed partial class UmbracoManagementClient
         UpdateDocumentBlueprintRequest request,
         WriteMode mode = WriteMode.Merge,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var path = $"umbraco/management/api/v1/document-blueprint/{id}";
-                var blueprint =
-                    await GetRawJsonAsync(path, ct) as JsonObject
-                    ?? throw new ApiException("The blueprint body was not a JSON object.");
-                // A culture-less rename on a variant blueprint means the default language
-                // (#228); the merge's guard still refuses it when that language is missing.
-                var variants = await FillCultureAsync(
-                    request.Variants,
-                    () => ExistingItemCultureAsync(blueprint["variants"] as JsonArray, ct)
-                );
-                DocumentUpdateBody.Merge(blueprint, request.Values, variants, mode);
-                await SendRawJsonAsync(Method.PUT, path, blueprint, ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var path = $"umbraco/management/api/v1/document-blueprint/{id}";
+            var blueprint =
+                await GetRawJsonAsync(path, ct) as JsonObject
+                ?? throw new ApiException("The blueprint body was not a JSON object.");
+            // A culture-less rename on a variant blueprint means the default language
+            // (#228); the merge's guard still refuses it when that language is missing.
+            var variants = await FillCultureAsync(request.Variants, () =>
+                ExistingItemCultureAsync(blueprint["variants"] as JsonArray, ct)
+            );
+            DocumentUpdateBody.Merge(blueprint, request.Values, variants, mode);
+            await SendRawJsonAsync(Method.PUT, path, blueprint, ct);
+            return Empty.Value;
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> DeleteDocumentBlueprintAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.DocumentBlueprint[id]
-                    .DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.DocumentBlueprint[id]
+                .DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> MoveDocumentBlueprintAsync(
         Guid id,
         Guid? targetId,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.DocumentBlueprint[id]
-                    .Move.PutAsync(
-                        new Gen.MoveDocumentBlueprintRequestModel
-                        {
-                            // A null target moves the blueprint to the tree root.
-                            Target = targetId is { } t
-                                ? new Gen.ReferenceByIdModel { Id = t }
-                                : null,
-                        },
-                        cancellationToken: ct
-                    );
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.DocumentBlueprint[id]
+                .Move.PutAsync(
+                    new Gen.MoveDocumentBlueprintRequestModel
+                    {
+                        // A null target moves the blueprint to the tree root.
+                        Target = targetId is { } t ? new Gen.ReferenceByIdModel { Id = t } : null,
+                    },
+                    cancellationToken: ct
+                );
+            return Empty.Value;
+        });
 
     // ── Folders ──────────────────────────────────────────────────────────────────
 
@@ -404,82 +366,62 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<BlueprintFolderResponse>> GetBlueprintFolderAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // A 200 with no body is not a folder (#119).
-                var f =
-                    await _api
-                        .Umbraco.Management.Api.V1.DocumentBlueprint.Folder[id]
-                        .GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No document blueprint folder found with id '{id}'.");
-                return new BlueprintFolderResponse { Id = f.Id ?? id, Name = f.Name ?? "" };
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // A 200 with no body is not a folder (#119).
+            var f = await _api
+                .Umbraco.Management.Api.V1.DocumentBlueprint.Folder[id]
+                .GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No document blueprint folder found with id '{id}'.");
+            return new BlueprintFolderResponse { Id = f.Id ?? id, Name = f.Name ?? "" };
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<BlueprintFolderResponse>> CreateBlueprintFolderAsync(
         CreateBlueprintFolderRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // Client-generated id (the 201 body is empty), echoed back to the caller.
-                var id = request.Id ?? Guid.NewGuid();
-                await _api.Umbraco.Management.Api.V1.DocumentBlueprint.Folder.PostAsync(
-                    new Gen.CreateFolderRequestModel
-                    {
-                        Id = id,
-                        Name = request.Name,
-                        Parent = request.Parent is { } p
-                            ? new Gen.ReferenceByIdModel { Id = p.Id }
-                            : null,
-                    },
-                    cancellationToken: ct
-                );
-                return new BlueprintFolderResponse { Id = id, Name = request.Name };
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // Client-generated id (the 201 body is empty), echoed back to the caller.
+            var id = request.Id ?? Guid.NewGuid();
+            await _api.Umbraco.Management.Api.V1.DocumentBlueprint.Folder.PostAsync(
+                new Gen.CreateFolderRequestModel
+                {
+                    Id = id,
+                    Name = request.Name,
+                    Parent = request.Parent is { } p
+                        ? new Gen.ReferenceByIdModel { Id = p.Id }
+                        : null,
+                },
+                cancellationToken: ct
+            );
+            return new BlueprintFolderResponse { Id = id, Name = request.Name };
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> UpdateBlueprintFolderAsync(
         Guid id,
         string name,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.DocumentBlueprint.Folder[id]
-                    .PutAsync(
-                        new Gen.UpdateFolderResponseModel { Name = name },
-                        cancellationToken: ct
-                    );
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.DocumentBlueprint.Folder[id]
+                .PutAsync(new Gen.UpdateFolderResponseModel { Name = name }, cancellationToken: ct);
+            return Empty.Value;
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> DeleteBlueprintFolderAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.DocumentBlueprint.Folder[id]
-                    .DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.DocumentBlueprint.Folder[id]
+                .DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     // ── Helpers ──────────────────────────────────────────────────────────────────
 

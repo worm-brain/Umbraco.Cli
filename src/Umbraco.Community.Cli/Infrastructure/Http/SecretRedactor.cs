@@ -141,12 +141,10 @@ public static class SecretRedactor
             return url;
 
         var result = UrlUserInfo.Replace(url, $"$1{Placeholder}@");
-        return QueryPair.Replace(
-            result,
-            m =>
-                IsSecretName(Uri.UnescapeDataString(m.Groups[2].Value))
-                    ? $"{m.Groups[1].Value}{m.Groups[2].Value}={Placeholder}"
-                    : m.Value
+        return QueryPair.Replace(result, m =>
+            IsSecretName(Uri.UnescapeDataString(m.Groups[2].Value))
+                ? $"{m.Groups[1].Value}{m.Groups[2].Value}={Placeholder}"
+                : m.Value
         );
     }
 

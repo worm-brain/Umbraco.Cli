@@ -31,20 +31,19 @@ public class MembersWireTests
     /// <summary>A member as the API returns it.</summary>
     /// <param name="id">The member id.</param>
     /// <returns>The JSON body.</returns>
-    private static string ExistingMember(Guid id) =>
-        $$"""
-            {
-              "id": "{{id}}",
-              "email": "a@example.com",
-              "username": "a@example.com",
-              "isApproved": true,
-              "isLockedOut": false,
-              "isTwoFactorEnabled": false,
-              "groups": ["11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"],
-              "values": [ { "alias": "company", "culture": null, "segment": null, "value": "Acme" } ],
-              "variants": [ { "culture": null, "segment": null, "name": "Ann" } ]
-            }
-            """;
+    private static string ExistingMember(Guid id) => $$"""
+        {
+          "id": "{{id}}",
+          "email": "a@example.com",
+          "username": "a@example.com",
+          "isApproved": true,
+          "isLockedOut": false,
+          "isTwoFactorEnabled": false,
+          "groups": ["11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222"],
+          "values": [ { "alias": "company", "culture": null, "segment": null, "value": "Acme" } ],
+          "variants": [ { "culture": null, "segment": null, "name": "Ann" } ]
+        }
+        """;
 
     // ── create ────────────────────────────────────────────────────────────────
 
@@ -364,9 +363,8 @@ public class MembersWireTests
 
         await Wire.Client(handler).GetMembersAsync(ct: CancellationToken.None);
 
-        Assert.Single(
-            handler.Recordings,
-            r => r.Uri.AbsolutePath.EndsWith("/tree/member-group/root", StringComparison.Ordinal)
+        Assert.Single(handler.Recordings, r =>
+            r.Uri.AbsolutePath.EndsWith("/tree/member-group/root", StringComparison.Ordinal)
         );
     }
 

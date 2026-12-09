@@ -104,10 +104,8 @@ public class TreeRequestCountTests
         var type = Guid.NewGuid();
         var documents = new FakeTree();
         var roots = documents.AddMany(3, null, i => FakeUmbraco.DocumentItem($"Root {i}", type));
-        var children = documents.AddMany(
-            2,
-            roots[0],
-            i => FakeUmbraco.DocumentItem($"Child {i}", type)
+        var children = documents.AddMany(2, roots[0], i =>
+            FakeUmbraco.DocumentItem($"Child {i}", type)
         );
         documents.AddMany(1, children[0], i => FakeUmbraco.DocumentItem($"Grandchild {i}", type));
         return documents;

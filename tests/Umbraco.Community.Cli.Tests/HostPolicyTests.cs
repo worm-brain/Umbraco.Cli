@@ -255,9 +255,8 @@ public class HostPolicyTests
             ct: CancellationToken.None
         );
 
-        Assert.DoesNotContain(
-            endpoint.Requests,
-            u => u.AbsolutePath.EndsWith("/token", StringComparison.Ordinal)
+        Assert.DoesNotContain(endpoint.Requests, u =>
+            u.AbsolutePath.EndsWith("/token", StringComparison.Ordinal)
         );
     }
 

@@ -181,8 +181,8 @@ public sealed class SchemaSnapshot
     /// <exception cref="JsonException">The text is not valid JSON, is not a snapshot, or is an unsupported version.</exception>
     public static SchemaSnapshot FromJson(string json)
     {
-        var root =
-            JsonNode.Parse(json) ?? throw new JsonException("The snapshot is empty or null.");
+        var root = JsonNode.Parse(json)
+            ?? throw new JsonException("The snapshot is empty or null.");
 
         // Unwrap a CLI success envelope ({status, data:{...}, meta}) so a snapshot piped
         // directly from `schema export` (which emits the envelope on stdout) still loads.
@@ -220,8 +220,7 @@ public sealed class SchemaSnapshot
                     + "Re-export with a matching CLI version."
             );
 
-        var snapshot =
-            obj.Deserialize<SchemaSnapshot>(SerializerOptions)
+        var snapshot = obj.Deserialize<SchemaSnapshot>(SerializerOptions)
             ?? throw new JsonException("The snapshot could not be parsed.");
 
         // #198: a section the file leaves out (or sets to null) is absent, not empty, so a

@@ -64,21 +64,18 @@ public static class ContentBodyNormaliser
             foreach (var variant in variants.OfType<JsonObject>())
             foreach (var field in VariantNoise)
                 variant.Remove(field);
-            doc["variants"] = SnapshotBody.Sorted(
-                variants,
-                v => (null, SnapshotBody.Text(v, "culture"), SnapshotBody.Text(v, "segment"))
+            doc["variants"] = SnapshotBody.Sorted(variants, v =>
+                (null, SnapshotBody.Text(v, "culture"), SnapshotBody.Text(v, "segment"))
             );
         }
 
         if (doc["values"] is JsonArray values)
-            doc["values"] = SnapshotBody.Sorted(
-                values,
-                v =>
-                    (
-                        SnapshotBody.Text(v, "alias"),
-                        SnapshotBody.Text(v, "culture"),
-                        SnapshotBody.Text(v, "segment")
-                    )
+            doc["values"] = SnapshotBody.Sorted(values, v =>
+                (
+                    SnapshotBody.Text(v, "alias"),
+                    SnapshotBody.Text(v, "culture"),
+                    SnapshotBody.Text(v, "segment")
+                )
             );
 
         return doc;

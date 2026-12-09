@@ -17,9 +17,8 @@ public class SnapshotBodyTests
             .AsArray();
 
         // Act
-        var sorted = SnapshotBody.Sorted(
-            array,
-            v => (SnapshotBody.Text(v, "a"), SnapshotBody.Text(v, "c"), null)
+        var sorted = SnapshotBody.Sorted(array, v =>
+            (SnapshotBody.Text(v, "a"), SnapshotBody.Text(v, "c"), null)
         );
 
         // Assert: ordinal puts "B" before "a"; the null culture sorts before "en".

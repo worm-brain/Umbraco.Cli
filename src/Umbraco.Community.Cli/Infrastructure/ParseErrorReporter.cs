@@ -83,13 +83,11 @@ public static class ParseErrorReporter
     /// <param name="message">A parse error message.</param>
     /// <returns>The message to show.</returns>
     internal static string Humanise(string message) =>
-        ConversionError.Replace(
-            message,
-            m =>
-                m.Groups["kind"].Value == "option"
-                    ? $"'{m.Groups["value"].Value}' is not valid for {m.Groups["name"].Value}: expected {Expected(m.Groups["type"].Value)}."
-                    // A positional argument: System.CommandLine names the command, not the argument.
-                    : $"'{m.Groups["value"].Value}' is not a valid argument for {m.Groups["name"].Value}: expected {Expected(m.Groups["type"].Value)}."
+        ConversionError.Replace(message, m =>
+            m.Groups["kind"].Value == "option"
+                ? $"'{m.Groups["value"].Value}' is not valid for {m.Groups["name"].Value}: expected {Expected(m.Groups["type"].Value)}."
+                // A positional argument: System.CommandLine names the command, not the argument.
+                : $"'{m.Groups["value"].Value}' is not a valid argument for {m.Groups["name"].Value}: expected {Expected(m.Groups["type"].Value)}."
         );
 
     /// <summary>How to describe a value of a .NET type to a user.</summary>

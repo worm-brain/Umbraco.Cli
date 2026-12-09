@@ -227,11 +227,9 @@ public static class UserGroupsCommand
         SharedGroupValues given
     )
     {
-        var documentRoot =
-            given.DocumentRootAccess
+        var documentRoot = given.DocumentRootAccess
             ?? (given.DocumentStartNode is not null ? false : current.DocumentRootAccess);
-        var mediaRoot =
-            given.MediaRootAccess
+        var mediaRoot = given.MediaRootAccess
             ?? (given.MediaStartNode is not null ? false : current.MediaRootAccess);
         return new UpdateUserGroupRequest
         {
@@ -245,8 +243,8 @@ public static class UserGroupsCommand
                 given.FallbackPermissions.Count > 0
                     ? given.FallbackPermissions
                     : current.FallbackPermissions,
-            HasAccessToAllLanguages =
-                given.HasAccessToAllLanguages ?? current.HasAccessToAllLanguages,
+            HasAccessToAllLanguages = given.HasAccessToAllLanguages
+                ?? current.HasAccessToAllLanguages,
             DocumentRootAccess = documentRoot,
             MediaRootAccess = mediaRoot,
             DocumentStartNode = documentRoot

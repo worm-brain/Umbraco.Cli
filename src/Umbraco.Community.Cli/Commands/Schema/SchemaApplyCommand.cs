@@ -65,12 +65,10 @@ public static class SchemaApplyCommand
         // Prune can delete live schema, so it is gated behind the confirmation prompt (skipped
         // under --dry-run / --readonly by the executor). A non-prune apply only creates/updates
         // and is not gated, which is why the prompt is null without --prune.
-        cmd.DestructiveWith(
-            pruneOpt,
-            _ =>
-                "This will DELETE live schema items (types, data types, templates, languages, "
-                + "dictionary items, member and user groups, and any files the snapshot manages) "
-                + "that are not present in the snapshot."
+        cmd.DestructiveWith(pruneOpt, _ =>
+            "This will DELETE live schema items (types, data types, templates, languages, "
+            + "dictionary items, member and user groups, and any files the snapshot manages) "
+            + "that are not present in the snapshot."
         );
         cmd.SetAction(
             (parseResult, ct) =>

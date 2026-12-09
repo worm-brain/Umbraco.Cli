@@ -28,64 +28,54 @@ public sealed partial class UmbracoManagementClient
         string name,
         string? parentPath,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var parent = NormaliseFolder(parentPath);
+            var folder = parent is null ? null : new Gen.FileSystemFolderModel { Path = parent };
+            var api = _api.Umbraco.Management.Api.V1;
+            switch (kind)
             {
-                var parent = NormaliseFolder(parentPath);
-                var folder = parent is null
-                    ? null
-                    : new Gen.FileSystemFolderModel { Path = parent };
-                var api = _api.Umbraco.Management.Api.V1;
-                switch (kind)
-                {
-                    case StaticFileKind.Script:
-                        await api.Script.Folder.PostAsync(
-                            new Gen.CreateScriptFolderRequestModel { Name = name, Parent = folder },
-                            cancellationToken: ct
-                        );
-                        break;
-                    case StaticFileKind.Stylesheet:
-                        await api.Stylesheet.Folder.PostAsync(
-                            new Gen.CreateStylesheetFolderRequestModel
-                            {
-                                Name = name,
-                                Parent = folder,
-                            },
-                            cancellationToken: ct
-                        );
-                        break;
-                    default:
-                        await api.PartialView.Folder.PostAsync(
-                            new Gen.CreatePartialViewFolderRequestModel
-                            {
-                                Name = name,
-                                Parent = folder,
-                            },
-                            cancellationToken: ct
-                        );
-                        break;
-                }
-
-                var path = parent is null ? $"/{name}" : $"/{parent}/{name}";
-                try
-                {
-                    if (await ReadFolderAsync(kind, path, ct) is { Path.Length: > 0 } saved)
-                        return saved;
-                }
-                catch (ApiException)
-                {
-                    // Fall through: the folder exists, only the read-back failed.
-                }
-                return new StaticFileFolderResponse
-                {
-                    Path = path,
-                    Name = name,
-                    ParentPath = parent is null ? null : $"/{parent}",
-                };
+                case StaticFileKind.Script:
+                    await api.Script.Folder.PostAsync(
+                        new Gen.CreateScriptFolderRequestModel { Name = name, Parent = folder },
+                        cancellationToken: ct
+                    );
+                    break;
+                case StaticFileKind.Stylesheet:
+                    await api.Stylesheet.Folder.PostAsync(
+                        new Gen.CreateStylesheetFolderRequestModel { Name = name, Parent = folder },
+                        cancellationToken: ct
+                    );
+                    break;
+                default:
+                    await api.PartialView.Folder.PostAsync(
+                        new Gen.CreatePartialViewFolderRequestModel
+                        {
+                            Name = name,
+                            Parent = folder,
+                        },
+                        cancellationToken: ct
+                    );
+                    break;
             }
-        );
+
+            var path = parent is null ? $"/{name}" : $"/{parent}/{name}";
+            try
+            {
+                if (await ReadFolderAsync(kind, path, ct) is { Path.Length: > 0 } saved)
+                    return saved;
+            }
+            catch (ApiException)
+            {
+                // Fall through: the folder exists, only the read-back failed.
+            }
+            return new StaticFileFolderResponse
+            {
+                Path = path,
+                Name = name,
+                ParentPath = parent is null ? null : $"/{parent}",
+            };
+        });
 
     /// <summary>
     /// Deletes a folder by path. Umbraco refuses to delete a folder that is not empty, and that
@@ -99,27 +89,23 @@ public sealed partial class UmbracoManagementClient
         StaticFileKind kind,
         string path,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var api = _api.Umbraco.Management.Api.V1;
+            switch (kind)
             {
-                var api = _api.Umbraco.Management.Api.V1;
-                switch (kind)
-                {
-                    case StaticFileKind.Script:
-                        await api.Script.Folder[path].DeleteAsync(cancellationToken: ct);
-                        break;
-                    case StaticFileKind.Stylesheet:
-                        await api.Stylesheet.Folder[path].DeleteAsync(cancellationToken: ct);
-                        break;
-                    default:
-                        await api.PartialView.Folder[path].DeleteAsync(cancellationToken: ct);
-                        break;
-                }
-                return Empty.Value;
+                case StaticFileKind.Script:
+                    await api.Script.Folder[path].DeleteAsync(cancellationToken: ct);
+                    break;
+                case StaticFileKind.Stylesheet:
+                    await api.Stylesheet.Folder[path].DeleteAsync(cancellationToken: ct);
+                    break;
+                default:
+                    await api.PartialView.Folder[path].DeleteAsync(cancellationToken: ct);
+                    break;
             }
-        );
+            return Empty.Value;
+        });
 
     /// <summary>Reads one folder by path and maps it; the three response models share a shape.</summary>
     /// <param name="kind">Which static-file resource.</param>

@@ -250,13 +250,11 @@ public class JsonBodyModelTests
         var failures = new (string Verb, Action Check)[]
         {
             ("content create", () => JsonBodyModel.CheckKeys<CreateContentRequest>(body, "s")),
-            (
-                "document-blueprint create",
-                () => JsonBodyModel.CheckKeys<CreateDocumentBlueprintRequest>(body, "s")
+            ("document-blueprint create", () =>
+                JsonBodyModel.CheckKeys<CreateDocumentBlueprintRequest>(body, "s")
             ),
-            (
-                "document-blueprint update",
-                () => JsonBodyModel.CheckKeys<UpdateDocumentBlueprintRequest>(body, "s")
+            ("document-blueprint update", () =>
+                JsonBodyModel.CheckKeys<UpdateDocumentBlueprintRequest>(body, "s")
             ),
         }
             .Select(c => (c.Verb, Error: Record.Exception(c.Check)?.Message))
