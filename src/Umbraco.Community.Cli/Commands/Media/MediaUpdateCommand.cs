@@ -112,9 +112,7 @@ public static class MediaUpdateCommand
                             ? JsonBodyModel.Deserialize<UpdateMediaRequest>(
                                 await body.ReadAsync(parseResult, c),
                                 body.UnknownKeysAllowed(parseResult),
-                                "the media update schema",
-                                // media get's output, edited, is a valid body (ADR 0012).
-                                typeof(MediaItemResponse)
+                                "the media update schema"
                             ) ?? throw new InvalidInputException("Invalid JSON body.")
                             : new UpdateMediaRequest();
 

@@ -267,10 +267,7 @@ public static class DocumentBlueprintCommand
                                 JsonBodyModel.Deserialize<CreateDocumentBlueprintRequest>(
                                     json,
                                     body.UnknownKeysAllowed(parseResult),
-                                    "the document blueprint create schema",
-                                    // blueprint get prints the API's document shape, whose keys
-                                    // content get's shape covers position by position (ADR 0012).
-                                    typeof(ContentItemResponse)
+                                    "the document blueprint create schema"
                                 ) ?? throw new InvalidInputException("Invalid JSON body.");
                         }
                         else
@@ -388,8 +385,7 @@ public static class DocumentBlueprintCommand
                                 JsonBodyModel.Deserialize<UpdateDocumentBlueprintRequest>(
                                     json,
                                     body.UnknownKeysAllowed(parseResult),
-                                    "the document blueprint update schema",
-                                    typeof(ContentItemResponse)
+                                    "the document blueprint update schema"
                                 ) ?? throw new InvalidInputException("Invalid JSON body.");
                         }
                         else

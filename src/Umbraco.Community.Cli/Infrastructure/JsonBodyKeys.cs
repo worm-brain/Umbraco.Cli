@@ -275,7 +275,7 @@ public static class JsonBodyKeys
     /// <param name="document">The document.</param>
     /// <param name="reference">The reference.</param>
     /// <returns>The node it points at, or null when it points nowhere.</returns>
-    private static JsonNode? Pointer(JsonNode document, string reference)
+    internal static JsonNode? Pointer(JsonNode document, string reference)
     {
         JsonNode? node = document;
         foreach (

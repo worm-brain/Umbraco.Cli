@@ -440,8 +440,11 @@ anything is sent, listing each one's JSON path (`$.variants[0].nmae`). This appl
 `content create` / `update`, `media update` and `document-blueprint create` / `update`. Fix the
 key against `--schema`; don't retry the same body. The keys `get` prints are accepted, so edited
 `content get` or `media get` output, a blueprint `scaffold` and `content create --example` output
-go back as they are. `--allow-unknown-keys` ignores unknown keys instead of failing, but it
-can't send them: these commands read the body into the CLI's own request.
+go back as they are. `--schema` marks those keys `"readOnly": true`: they are ignored, so editing
+the top-level `name`, `documentType` or `parent` in a body does nothing. Edit `variants[].name`
+(or pass `--name` to `media update`) to rename, and use `content move` to move. `--allow-unknown-keys` ignores
+unknown keys instead of failing, but it can't send them: these commands read the body into the
+CLI's own request. A key repeated within one object always fails with `invalid_argument`.
 
 See [commands.md](commands.md#property-value-formats-for---json-body) for the value shape each
 property editor expects.

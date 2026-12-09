@@ -140,8 +140,7 @@ public class JsonBodyModelTests
             JsonBodyModel.Deserialize<UpdateContentRequest>(
                 """{ "valuez": [], "variants": [{ "nmae": "x" }], "template": { "alais": "home" } }""",
                 allowUnknownKeys: false,
-                "the content update schema",
-                typeof(ContentItemResponse)
+                "the content update schema"
             )
         );
 
@@ -158,8 +157,7 @@ public class JsonBodyModelTests
         var request = JsonBodyModel.Deserialize<UpdateContentRequest>(
             """{ "valuez": [], "variants": [{ "name": "Kept", "nmae": "x" }] }""",
             allowUnknownKeys: true,
-            "the content update schema",
-            typeof(ContentItemResponse)
+            "the content update schema"
         )!;
 
         Assert.Equal("Kept", request.Variants.Single().Name);
@@ -172,8 +170,7 @@ public class JsonBodyModelTests
         var request = JsonBodyModel.Deserialize<UpdateMediaRequest>(
             """{ "values": [{ "alias": "blocks", "value": { "layout": {}, "anything": [1] } }] }""",
             allowUnknownKeys: false,
-            "the media update schema",
-            typeof(MediaItemResponse)
+            "the media update schema"
         )!;
 
         Assert.Equal("blocks", request.Values.Single().Alias);
@@ -187,8 +184,7 @@ public class JsonBodyModelTests
             JsonBodyModel.Deserialize<UpdateContentRequest>(
                 """{ "variants": [{ "name": "x", "urls": [] }] }""",
                 allowUnknownKeys: false,
-                "the content update schema",
-                typeof(ContentItemResponse)
+                "the content update schema"
             )
         );
 
@@ -229,8 +225,7 @@ public class JsonBodyModelTests
         var request = JsonBodyModel.Deserialize<UpdateMediaRequest>(
             get,
             allowUnknownKeys: false,
-            "the media update schema",
-            typeof(MediaItemResponse)
+            "the media update schema"
         )!;
 
         Assert.Equal("umbracoFile", request.Values.Single().Alias);
@@ -249,37 +244,19 @@ public class JsonBodyModelTests
         var schemas = JsonNode.Parse(
             File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "spec", "management.json"))
         )!["components"]!["schemas"]!.AsObject();
-        var body = Instance(schemas, schemas["DocumentBlueprintResponseModel"]!)!;
+        var body = SpecInstance.Of(schemas, schemas["DocumentBlueprintResponseModel"]!)!;
 
         // Act
         var failures = new (string Verb, Action Check)[]
         {
-            (
-                "content create",
-                () =>
-                    JsonBodyModel.CheckKeys<CreateContentRequest>(
-                        body,
-                        "s",
-                        typeof(ContentItemResponse)
-                    )
-            ),
+            ("content create", () => JsonBodyModel.CheckKeys<CreateContentRequest>(body, "s")),
             (
                 "document-blueprint create",
-                () =>
-                    JsonBodyModel.CheckKeys<CreateDocumentBlueprintRequest>(
-                        body,
-                        "s",
-                        typeof(ContentItemResponse)
-                    )
+                () => JsonBodyModel.CheckKeys<CreateDocumentBlueprintRequest>(body, "s")
             ),
             (
                 "document-blueprint update",
-                () =>
-                    JsonBodyModel.CheckKeys<UpdateDocumentBlueprintRequest>(
-                        body,
-                        "s",
-                        typeof(ContentItemResponse)
-                    )
+                () => JsonBodyModel.CheckKeys<UpdateDocumentBlueprintRequest>(body, "s")
             ),
         }
             .Select(c => (c.Verb, Error: Record.Exception(c.Check)?.Message))
@@ -288,32 +265,5 @@ public class JsonBodyModelTests
 
         // Assert
         Assert.Empty(failures);
-    }
-
-    /// <summary>
-    /// Builds a JSON value with every property a spec component defines, recursively: each object
-    /// gets all its keys, each array one item, each scalar a string.
-    /// </summary>
-    private static JsonNode? Instance(JsonObject schemas, JsonNode schema)
-    {
-        var reference =
-            schema["$ref"]?.GetValue<string>()
-            ?? schema["oneOf"]
-                ?.AsArray()
-                .Select(o => o!["$ref"]?.GetValue<string>())
-                .FirstOrDefault(r => r is not null)
-            ?? schema["allOf"]
-                ?.AsArray()
-                .Select(o => o!["$ref"]?.GetValue<string>())
-                .FirstOrDefault(r => r is not null);
-        if (reference is not null)
-            return Instance(schemas, schemas[reference.Split('/')[^1]]!);
-        if (schema["properties"] is JsonObject properties)
-            return new JsonObject(
-                properties.Select(p => KeyValuePair.Create(p.Key, Instance(schemas, p.Value!)))
-            );
-        if (schema["type"]?.GetValue<string>() == "array")
-            return new JsonArray(Instance(schemas, schema["items"]!));
-        return "x";
     }
 }

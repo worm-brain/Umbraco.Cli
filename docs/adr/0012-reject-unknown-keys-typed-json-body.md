@@ -59,6 +59,19 @@ read shapes are CLI records already in the binary, and their extras sit at neste
 (`variants[].state`, `values[].editorAlias`). A key from a read shape is accepted only where that
 shape has it: `urls` passes at the top level but not inside a variant.
 
+`--schema` prints that union, so it describes every body the check accepts. Each key a read shape
+adds is in the printed schema at its own position, marked `"readOnly": true` with a description
+saying it is accepted and ignored, and every object stays closed. The exception is
+`content create`'s top-level `documentType`, which is read as `contentType` (#241): it is described
+that way and not marked read-only. The read shape for each request is listed once, in
+`JsonBodySchema`, and the check runs against the schema `--schema` prints, so the two cannot
+disagree. A test walks `content get`, `media get`, blueprint `scaffold` and `content create
+--example` output against the printed schemas.
+
+A read-only key's value is ignored: changing a top-level `name`, `documentType` or `parent` in an
+`update` body changes nothing. Renaming goes through `variants[].name` (or `--name` on
+`media update`), and moving through `content move`.
+
 A body written for one command is not accepted by another just because they look alike. For
 example, `content update` refuses `contentType`: `content get` prints `documentType`, and an update
 cannot change a document's type.
@@ -71,9 +84,18 @@ to put them. Here the flag means "ignore them instead of failing", which is the 
 and its help text says so. Across all the commands that have the flag, it means the same thing:
 skip the unknown-key check. It is still a parse error without `--json-body`.
 
+### 4. A repeated key fails
+
+A key repeated within one object (`{"values": [], "values": []}`) fails with exit `1` and
+`invalid_argument`, naming each repeated key's JSON path, before any request. This applies to every
+checked `--json-body`, the schema nouns' included, with or without `--allow-unknown-keys`. Which
+copy a reader keeps is not defined, and enumerating such a parsed object throws, which had surfaced
+as an `internal` error.
+
 ## Consequences
 
 - A typed body with an unknown key, which used to "succeed" while ignoring that key, now fails.
-- `--schema` on these five commands now shows `additionalProperties: false` on every object.
+- `--schema` on these five commands now shows `additionalProperties: false` on every object, and
+  the read shape's keys marked `"readOnly": true`.
 - ADR 0011's walker moved to `JsonBodyKeys`, shared by both kinds of body. Its behaviour for the
   schema nouns is unchanged: their read-only keys are a second, top-level-only schema.

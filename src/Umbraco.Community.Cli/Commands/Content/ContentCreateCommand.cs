@@ -41,11 +41,7 @@ public static class ContentCreateCommand
         // content get's shape is accepted too: it is a superset, position by position, of what
         // blueprint scaffold prints (the API's document shape), and of the --example output.
         if (!allowUnknownKeys)
-            JsonBodyModel.CheckKeys<CreateContentRequest>(
-                obj,
-                "the content create schema",
-                typeof(ContentItemResponse)
-            );
+            JsonBodyModel.CheckKeys<CreateContentRequest>(obj, "the content create schema");
 
         // The Management API (and scaffold) shape names the type documentType; the CLI's names it
         // contentType. Only a body without the CLI key is translated, so nothing is overridden.

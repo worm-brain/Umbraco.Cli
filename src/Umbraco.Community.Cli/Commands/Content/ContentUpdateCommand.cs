@@ -106,9 +106,7 @@ public static class ContentUpdateCommand
                             ? JsonBodyModel.Deserialize<UpdateContentRequest>(
                                 await body.ReadAsync(parseResult, c),
                                 body.UnknownKeysAllowed(parseResult),
-                                "the content update schema",
-                                // content get's output, edited, is a valid body (ADR 0012).
-                                typeof(ContentItemResponse)
+                                "the content update schema"
                             ) ?? throw new InvalidInputException("Invalid JSON body.")
                             : new UpdateContentRequest();
 

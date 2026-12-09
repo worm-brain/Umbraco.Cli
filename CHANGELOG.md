@@ -21,7 +21,8 @@ section as the GitHub Release notes.
   reporting success. Edited `get` output, a blueprint `scaffold` and `content create --example`
   output are still accepted. On these commands `--allow-unknown-keys` ignores the unknown keys
   instead of failing; it cannot send them. Their `--schema` now marks every object
-  `additionalProperties: false`.
+  `additionalProperties: false` and lists the keys `get` prints at each position, marked
+  `"readOnly": true`: they are accepted and ignored.
 - On all of the commands above, a `--json-body` that repeats a key within one object, at any depth,
   now fails with `invalid_argument` naming each repeated key's JSON path, and sends nothing, with
   or without `--allow-unknown-keys`. The last copy used to win without a word.

@@ -327,8 +327,12 @@ body key that their `--schema` does not define, at any depth (`$.valuez`,
 reads these bodies into its own request, so such a key used to be dropped without a word. The
 keys `get` prints are accepted where `get` prints them (`content get` for the document bodies,
 `media get` for media), so edited `get` output, a blueprint `scaffold` and `content create
---example` output all go back as they are. `--allow-unknown-keys` ignores the unknown keys
-instead of failing. It cannot send them, because the request has nowhere to put them.
+--example` output all go back as they are. `--schema` lists those keys too, each marked
+`"readOnly": true`: the CLI accepts them and ignores them, so changing one (a top-level `name`,
+`documentType`, `parent`) changes nothing. Rename through `variants[].name` (or `--name` on
+`media update`), and move with `content move`. `--allow-unknown-keys` ignores the unknown keys instead of failing. It cannot
+send them, because the request has nowhere to put them. A key repeated within one object fails
+with `invalid_argument` too, flag or not.
 
 ### Known sharp edges on `content` (Umbraco 17.x)
 
@@ -673,6 +677,7 @@ report success. The read-only keys `get` prints (`id`, and `isDeletable`, `alias
 `canIgnoreStartNodes` or `masterTemplate` where the kind has them) are accepted, so `get` output
 still goes back as it is. Values are not checked; the server rejects a bad one. For an Umbraco
 whose API has keys newer than this CLI's schema, `--allow-unknown-keys` sends the body unchecked.
+A key repeated within one object fails with `invalid_argument` too, flag or not.
 
 ## `data-type`
 
