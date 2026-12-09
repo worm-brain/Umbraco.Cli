@@ -27,6 +27,34 @@ public class ContentCreateBodyTests
     }
 
     [Fact]
+    public void ReadCreateRequest_UnknownKey_IsRefused()
+    {
+        var body = """{ "contentType": { "alias": "blogYear" }, "parnet": null }""";
+
+        var ex = Assert.Throws<InvalidInputException>(() =>
+            ContentCreateCommand.ReadCreateRequest(body, null)
+        );
+
+        Assert.Contains("$.parnet", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReadCreateRequest_AllowUnknownKeys_ReadsTheRestAndDropsTheKey()
+    {
+        var body = """
+            { "contentType": { "alias": "blogYear" }, "parnet": null,
+              "variants": [ { "name": "2026", "nmae": "x" } ] }
+            """;
+
+        var request = ContentCreateCommand.ReadCreateRequest(body, null, allowUnknownKeys: true);
+
+        Assert.Equal(
+            ("blogYear", "2026"),
+            (request.ContentType.Alias, request.Variants.Single().Name)
+        );
+    }
+
+    [Fact]
     public void ReadCreateRequest_ApiShapeWithAnId_KeepsIt()
     {
         // #299: the id was dropped from API-shaped bodies, so exported ids were lost and a

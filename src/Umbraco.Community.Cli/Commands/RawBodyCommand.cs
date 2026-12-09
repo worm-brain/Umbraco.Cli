@@ -504,12 +504,13 @@ public static class RawBodyCommand
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The parsed body.</returns>
     /// <exception cref="InvalidOperationException">The input is not valid JSON.</exception>
+    /// <exception cref="InvalidInputException">The body repeats a key within one object.</exception>
     public static async Task<JsonNode> ReadBodyAsync(
         JsonBodyOption body,
         ParseResult parseResult,
         CancellationToken ct
     ) =>
-        JsonNode.Parse(await body.ReadAsync(parseResult, ct))
+        JsonBodyKeys.Parse(await body.ReadAsync(parseResult, ct))
         ?? throw new InvalidInputException(
             "--json-body did not contain a JSON object. Run with --example to print a real one."
         );
@@ -542,12 +543,10 @@ public static class RawBodyCommand
         var unknown = ApiBodySchema.FindUnknownKeys(noun.Kind, update, body);
         return unknown.Count == 0
             ? body
-            : throw new InvalidInputException(
-                $"--json-body has {(unknown.Count == 1 ? "a key" : "keys")} the {noun.Singular} "
-                    + $"{(update ? "update" : "create")} schema does not define: "
-                    + $"{string.Join(", ", unknown)}. Umbraco would ignore "
-                    + $"{(unknown.Count == 1 ? "it" : "them")}. Run with --schema to see the "
-                    + "body's shape, or pass --allow-unknown-keys to send it as it is."
+            : throw JsonBodyKeys.Error(
+                unknown,
+                $"the {noun.Singular} {(update ? "update" : "create")} schema",
+                typed: false
             );
     }
 

@@ -45,8 +45,8 @@ public static partial class JsonBodyModel
     /// <param name="json">The body text.</param>
     /// <returns>The request, or null for a literal <c>null</c> body.</returns>
     /// <exception cref="JsonException">The text is not valid JSON (the parser's message, which names no type).</exception>
-    /// <exception cref="InvalidInputException">A field has the wrong type or a required key is missing.</exception>
-    public static T? Deserialize<T>(string json) => Deserialize<T>(JsonNode.Parse(json));
+    /// <exception cref="InvalidInputException">A key is repeated, a field has the wrong type, or a required key is missing.</exception>
+    public static T? Deserialize<T>(string json) => Deserialize<T>(JsonBodyKeys.Parse(json));
 
     /// <summary>Reads a parsed <c>--json-body</c> as <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">The request type.</typeparam>
@@ -65,6 +65,46 @@ public static partial class JsonBodyModel
             // body and the model; the serializer's own message is never shown.
             throw new InvalidInputException(Explain(typeof(T), body, ex.Path));
         }
+    }
+
+    /// <summary>
+    /// Parses a <c>--json-body</c> (<see cref="JsonBodyKeys.Parse"/>), checks its keys
+    /// (<see cref="CheckKeys{T}"/>) unless <paramref name="allowUnknownKeys"/>, and reads it as
+    /// <typeparamref name="T"/>.
+    /// </summary>
+    /// <typeparam name="T">The request type.</typeparam>
+    /// <param name="json">The body text.</param>
+    /// <param name="allowUnknownKeys"><c>--allow-unknown-keys</c>: skip the key check.</param>
+    /// <param name="schema">Names the schema in the message, e.g. <c>the content update schema</c>.</param>
+    /// <returns>The request, or null for a literal <c>null</c> body.</returns>
+    /// <exception cref="JsonException">The text is not valid JSON.</exception>
+    /// <exception cref="InvalidInputException">A key is repeated or unknown, a field has the wrong type, or a required key is missing.</exception>
+    public static T? Deserialize<T>(string json, bool allowUnknownKeys, string schema)
+    {
+        var body = JsonBodyKeys.Parse(json);
+        if (body is not null && !allowUnknownKeys)
+            CheckKeys<T>(body, schema);
+        return Deserialize<T>(body);
+    }
+
+    /// <summary>
+    /// Fails on any key in <paramref name="body"/> that <typeparamref name="T"/>'s schema, as
+    /// <c>--schema</c> prints it (<see cref="JsonBodySchema.For{TBody}"/>), does not define, at any
+    /// depth (#474, ADR 0012). The CLI reads the body into <typeparamref name="T"/>, and
+    /// System.Text.Json drops a key the record lacks, so a misspelt key used to be lost before
+    /// anything was sent while the command reported success. That schema includes the keys
+    /// <c>get</c> prints for the item, marked read-only, so edited <c>get</c> output still reads;
+    /// they are ignored, as before.
+    /// </summary>
+    /// <typeparam name="T">The request type the body is read as.</typeparam>
+    /// <param name="body">The parsed body.</param>
+    /// <param name="schema">Names the schema in the message, e.g. <c>the content update schema</c>.</param>
+    /// <exception cref="InvalidInputException">The body has a key the schema does not define.</exception>
+    public static void CheckKeys<T>(JsonNode body, string schema)
+    {
+        var unknown = JsonBodyKeys.FindUnknown(body, JsonBodySchema.For<T>());
+        if (unknown.Count > 0)
+            throw JsonBodyKeys.Error(unknown, schema, typed: true);
     }
 
     /// <summary>
