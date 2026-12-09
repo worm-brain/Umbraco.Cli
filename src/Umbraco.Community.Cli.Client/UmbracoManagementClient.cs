@@ -78,23 +78,19 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     /// <returns>The current user mapped to <see cref="CurrentUserResponse"/>.</returns>
     public Task<UmbracoResponse<CurrentUserResponse>> GetCurrentUserAsync(
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var u = await _api.Umbraco.Management.Api.V1.User.Current.GetAsync(
+                cancellationToken: ct
+            );
+            return new CurrentUserResponse
             {
-                var u = await _api.Umbraco.Management.Api.V1.User.Current.GetAsync(
-                    cancellationToken: ct
-                );
-                return new CurrentUserResponse
-                {
-                    Id = u?.Id ?? Guid.Empty,
-                    Email = u?.Email ?? "",
-                    Name = u?.Name ?? "",
-                    UserName = u?.UserName ?? "",
-                };
-            }
-        );
+                Id = u?.Id ?? Guid.Empty,
+                Email = u?.Email ?? "",
+                Name = u?.Name ?? "",
+                UserName = u?.UserName ?? "",
+            };
+        });
 
     // ── Content ──────────────────────────────────────────────────────────────
 
@@ -115,39 +111,35 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         int skip = 0,
         int take = 20,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = parentId is null
+                ? await _api.Umbraco.Management.Api.V1.Tree.Document.Root.GetAsync(
+                    c =>
+                    {
+                        c.QueryParameters.Skip = skip;
+                        c.QueryParameters.Take = take;
+                    },
+                    ct
+                )
+                : await _api.Umbraco.Management.Api.V1.Tree.Document.Children.GetAsync(
+                    c =>
+                    {
+                        c.QueryParameters.ParentId = parentId;
+                        c.QueryParameters.Skip = skip;
+                        c.QueryParameters.Take = take;
+                    },
+                    ct
+                );
+            return new PagedResponse<ContentItemResponse>
             {
-                var paged = parentId is null
-                    ? await _api.Umbraco.Management.Api.V1.Tree.Document.Root.GetAsync(
-                        c =>
-                        {
-                            c.QueryParameters.Skip = skip;
-                            c.QueryParameters.Take = take;
-                        },
-                        ct
-                    )
-                    : await _api.Umbraco.Management.Api.V1.Tree.Document.Children.GetAsync(
-                        c =>
-                        {
-                            c.QueryParameters.ParentId = parentId;
-                            c.QueryParameters.Skip = skip;
-                            c.QueryParameters.Take = take;
-                        },
-                        ct
-                    );
-                return new PagedResponse<ContentItemResponse>
-                {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = await WithDocumentTypeAliasesAsync(
-                        (paged?.Items ?? []).Select(MapDocumentTreeItem),
-                        ct
-                    ),
-                };
-            }
-        );
+                Total = (int)(paged?.Total ?? 0),
+                Items = await WithDocumentTypeAliasesAsync(
+                    (paged?.Items ?? []).Select(MapDocumentTreeItem),
+                    ct
+                ),
+            };
+        });
 
     /// <summary>
     /// Gets a single document by id. Reads <c>GET /document/{id}</c> and maps every field it
@@ -163,55 +155,50 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<ContentItemResponse>> GetContentByIdAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // A 200 with no body is not a document: say so (#119) rather than return a
+            // hollow item carrying only the id asked for.
+            var d = await _api
+                .Umbraco.Management.Api.V1.Document[id]
+                .GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No content item found with id '{id}'.");
+            var variant = (d.Variants ?? []).FirstOrDefault();
+            // #154: a name and dates are critical fields; defaulting them ("" and 0001-01-01)
+            // would report drift as a successful read.
+            RequireVariant($"document/{id}", variant?.Name);
+            return new ContentItemResponse
             {
-                // A 200 with no body is not a document: say so (#119) rather than return a
-                // hollow item carrying only the id asked for.
-                var d =
-                    await _api
-                        .Umbraco.Management.Api.V1.Document[id]
-                        .GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No content item found with id '{id}'.");
-                var variant = (d.Variants ?? []).FirstOrDefault();
-                // #154: a name and dates are critical fields; defaulting them ("" and 0001-01-01)
-                // would report drift as a successful read.
-                RequireVariant($"document/{id}", variant?.Name);
-                return new ContentItemResponse
-                {
-                    Id = d.Id ?? id,
-                    Name = variant?.Name ?? "",
-                    DocumentType = MapDocumentTypeRef(d.DocumentType) is { } type
-                        ? type with
-                        {
-                            Alias = await DocumentTypeAliasAsync(type.Id, ct),
-                        }
-                        : null,
-                    IsPublished = (d.Variants ?? []).Any(v =>
-                        v.State
-                            is Gen.DocumentVariantStateModel.Published
-                                or Gen.DocumentVariantStateModel.PublishedPendingChanges
-                    ),
-                    IsTrashed = d.IsTrashed ?? false,
-                    Flags = MapFlags(d.Flags),
-                    // #205: the by-id body has no parent at all, so it comes from the tree.
-                    Parent = await DocumentParentAsync(id, ct),
-                    // #289: nor any URL, so it comes from /document/urls, as media's does.
-                    Urls = await DocumentUrlsAsync(id, ct),
-                    CreateDate = variant?.CreateDate ?? default,
-                    UpdateDate = variant?.UpdateDate,
-                    // #168: the whole document, not a summary of its first variant. Without these
-                    // a get -> edit -> update round-trip is impossible through the CLI alone.
-                    Values = MapValueResponses(d.Values),
-                    Variants = MapVariantResponses(d.Variants),
-                    Template = d.Template?.Id is { } tplId
-                        ? new ContentTemplateReference { Id = tplId }
-                        : null,
-                };
-            }
-        );
+                Id = d.Id ?? id,
+                Name = variant?.Name ?? "",
+                DocumentType = MapDocumentTypeRef(d.DocumentType) is { } type
+                    ? type with
+                    {
+                        Alias = await DocumentTypeAliasAsync(type.Id, ct),
+                    }
+                    : null,
+                IsPublished = (d.Variants ?? []).Any(v =>
+                    v.State
+                        is Gen.DocumentVariantStateModel.Published
+                            or Gen.DocumentVariantStateModel.PublishedPendingChanges
+                ),
+                IsTrashed = d.IsTrashed ?? false,
+                Flags = MapFlags(d.Flags),
+                // #205: the by-id body has no parent at all, so it comes from the tree.
+                Parent = await DocumentParentAsync(id, ct),
+                // #289: nor any URL, so it comes from /document/urls, as media's does.
+                Urls = await DocumentUrlsAsync(id, ct),
+                CreateDate = variant?.CreateDate ?? default,
+                UpdateDate = variant?.UpdateDate,
+                // #168: the whole document, not a summary of its first variant. Without these
+                // a get -> edit -> update round-trip is impossible through the CLI alone.
+                Values = MapValueResponses(d.Values),
+                Variants = MapVariantResponses(d.Variants),
+                Template = d.Template?.Id is { } tplId
+                    ? new ContentTemplateReference { Id = tplId }
+                    : null,
+            };
+        });
 
     /// <summary>
     /// Resolves a document-type reference - an alias (e.g. <c>textPage</c>), a name (e.g.
@@ -336,64 +323,54 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<ContentItemResponse>> CreateContentAsync(
         CreateContentRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // A GUID on the request is used directly; otherwise resolve the alias to an id.
+            var reference =
+                request.ContentType.Id != Guid.Empty
+                    ? request.ContentType.Id.ToString()
+                    : request.ContentType.Alias;
+            var documentTypeId = await IdOfAsync(EntityKind.DocumentType, reference, ct);
+
+            // Honour a client-supplied id for an idempotent create (#140); generate one
+            // otherwise. Either way the id is known, so the empty 201 body can be hydrated.
+            var id = request.Id ?? Guid.NewGuid();
+
+            // A variant that names no culture gets the default language when the type
+            // varies by culture (#228); an invariant type keeps the null culture. The type is
+            // read only when a variant needs it.
+            var variants = await FillCultureAsync(request.Variants, () =>
+                DocumentTypeCultureAsync(documentTypeId, ct)
+            );
+
+            // CreateDocumentBody (not the raw generated model) so that `template` is
+            // always serialized: Umbraco 17+ requires the property to be present on a
+            // document-create body, but Kiota omits a null complex property. See #134.
+            var body = new CreateDocumentBody
             {
-                // A GUID on the request is used directly; otherwise resolve the alias to an id.
-                var reference =
-                    request.ContentType.Id != Guid.Empty
-                        ? request.ContentType.Id.ToString()
-                        : request.ContentType.Alias;
-                var documentTypeId = await IdOfAsync(EntityKind.DocumentType, reference, ct);
+                Id = id,
+                DocumentType = new Gen.ReferenceByIdModel { Id = documentTypeId },
+                Parent = request.Parent is { } p ? new Gen.ReferenceByIdModel { Id = p.Id } : null,
+                Variants = MapVariants(variants),
+                Values = MapValues(request.Values),
+                // Null is meaningful here: Umbraco 17 reads an explicit null template as
+                // "use the document type's default" (#134/#162), so only set it when asked.
+                Template = request.Template is { } t
+                    ? new Gen.ReferenceByIdModel { Id = await TemplateIdAsync(t, ct) }
+                    : null,
+            };
+            await _api.Umbraco.Management.Api.V1.Document.PostAsync(body, cancellationToken: ct);
 
-                // Honour a client-supplied id for an idempotent create (#140); generate one
-                // otherwise. Either way the id is known, so the empty 201 body can be hydrated.
-                var id = request.Id ?? Guid.NewGuid();
-
-                // A variant that names no culture gets the default language when the type
-                // varies by culture (#228); an invariant type keeps the null culture. The type is
-                // read only when a variant needs it.
-                var variants = await FillCultureAsync(
-                    request.Variants,
-                    () => DocumentTypeCultureAsync(documentTypeId, ct)
-                );
-
-                // CreateDocumentBody (not the raw generated model) so that `template` is
-                // always serialized: Umbraco 17+ requires the property to be present on a
-                // document-create body, but Kiota omits a null complex property. See #134.
-                var body = new CreateDocumentBody
-                {
-                    Id = id,
-                    DocumentType = new Gen.ReferenceByIdModel { Id = documentTypeId },
-                    Parent = request.Parent is { } p
-                        ? new Gen.ReferenceByIdModel { Id = p.Id }
-                        : null,
-                    Variants = MapVariants(variants),
-                    Values = MapValues(request.Values),
-                    // Null is meaningful here: Umbraco 17 reads an explicit null template as
-                    // "use the document type's default" (#134/#162), so only set it when asked.
-                    Template = request.Template is { } t
-                        ? new Gen.ReferenceByIdModel { Id = await TemplateIdAsync(t, ct) }
-                        : null,
-                };
-                await _api.Umbraco.Management.Api.V1.Document.PostAsync(
-                    body,
-                    cancellationToken: ct
-                );
-
-                // Best-effort hydration (#74): re-read so name/url are populated, not just the id.
-                var hydrated = await GetContentByIdAsync(id, ct);
-                if (hydrated.IsSuccess && hydrated.Data is { } data)
-                    return data;
-                return new ContentItemResponse
-                {
-                    Id = id,
-                    Name = request.Variants.FirstOrDefault()?.Name ?? "",
-                };
-            }
-        );
+            // Best-effort hydration (#74): re-read so name/url are populated, not just the id.
+            var hydrated = await GetContentByIdAsync(id, ct);
+            if (hydrated.IsSuccess && hydrated.Data is { } data)
+                return data;
+            return new ContentItemResponse
+            {
+                Id = id,
+                Name = request.Variants.FirstOrDefault()?.Name ?? "",
+            };
+        });
 
     /// <summary>
     /// A <see cref="Gen.CreateDocumentRequestModel"/> that always serializes the
@@ -463,17 +440,11 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Empty>> DeleteContentAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.Document[id]
-                    .DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api.Umbraco.Management.Api.V1.Document[id].DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     /// <summary>
     /// The cultures a publish or unpublish of a document covers (#325, #362); see
@@ -490,38 +461,34 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         IEnumerable<string>? cultures = null,
         bool publishedOnly = false,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync<IReadOnlyList<string>?>(
-            ct,
-            async () =>
-            {
-                var variants = (await DocumentVariantsAsync(id, ct))
-                    .Where(v => !string.IsNullOrEmpty(v.Culture))
-                    .ToList();
+    ) => GuardedApiAsync<IReadOnlyList<string>?>(ct, async () =>
+        {
+            var variants = (await DocumentVariantsAsync(id, ct))
+                .Where(v => !string.IsNullOrEmpty(v.Culture))
+                .ToList();
 
-                // No named culture on any variant: the document is invariant, whatever was asked.
-                if (variants.Count == 0)
-                    return null;
+            // No named culture on any variant: the document is invariant, whatever was asked.
+            if (variants.Count == 0)
+                return null;
 
-                var requested = cultures?.ToList() is { Count: > 0 } named
-                    ? named
-                    : NamedCultures(variants.Select(v => v.Culture));
-                if (!publishedOnly)
-                    return requested;
+            var requested = cultures?.ToList() is { Count: > 0 } named
+                ? named
+                : NamedCultures(variants.Select(v => v.Culture));
+            if (!publishedOnly)
+                return requested;
 
-                // A culture already in Draft is not taken offline by an unpublish, so it is not
-                // reported as unpublished (#362).
-                var live = variants
-                    .Where(v =>
-                        v.State
-                            is Gen.DocumentVariantStateModel.Published
-                                or Gen.DocumentVariantStateModel.PublishedPendingChanges
-                    )
-                    .Select(v => v.Culture!)
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
-                return requested.Where(live.Contains).ToList();
-            }
-        );
+            // A culture already in Draft is not taken offline by an unpublish, so it is not
+            // reported as unpublished (#362).
+            var live = variants
+                .Where(v =>
+                    v.State
+                        is Gen.DocumentVariantStateModel.Published
+                            or Gen.DocumentVariantStateModel.PublishedPendingChanges
+                )
+                .Select(v => v.Culture!)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return requested.Where(live.Contains).ToList();
+        });
 
     /// <summary>
     /// The cultures <see cref="PublishContentAsync"/> and <see cref="UnpublishContentAsync"/> send:
@@ -569,43 +536,39 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         DateTimeOffset? publishAt = null,
         DateTimeOffset? unpublishAt = null,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // Nothing named: every culture the document has, or the single null culture of
+            // an invariant document (which is what the publish body must carry).
+            var named = await ResolvePublishCulturesAsync(id, cultures, ct);
+            List<string?> targets = named.Count > 0 ? [.. named] : [null];
+
+            // A schedule is only sent when one was asked for: an all-null schedule object is
+            // silently ignored by the server, which is the #158 no-op.
+            var schedule =
+                publishAt is null && unpublishAt is null
+                    ? null
+                    : new Gen.ScheduleRequestModel
+                    {
+                        PublishTime = publishAt,
+                        UnpublishTime = unpublishAt,
+                    };
+
+            var body = new Gen.PublishDocumentRequestModel
             {
-                // Nothing named: every culture the document has, or the single null culture of
-                // an invariant document (which is what the publish body must carry).
-                var named = await ResolvePublishCulturesAsync(id, cultures, ct);
-                List<string?> targets = named.Count > 0 ? [.. named] : [null];
-
-                // A schedule is only sent when one was asked for: an all-null schedule object is
-                // silently ignored by the server, which is the #158 no-op.
-                var schedule =
-                    publishAt is null && unpublishAt is null
-                        ? null
-                        : new Gen.ScheduleRequestModel
-                        {
-                            PublishTime = publishAt,
-                            UnpublishTime = unpublishAt,
-                        };
-
-                var body = new Gen.PublishDocumentRequestModel
-                {
-                    PublishSchedules = targets
-                        .Select(c => new Gen.CultureAndScheduleRequestModel
-                        {
-                            Culture = c,
-                            Schedule = schedule,
-                        })
-                        .ToList(),
-                };
-                await _api
-                    .Umbraco.Management.Api.V1.Document[id]
-                    .Publish.PutAsync(body, cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+                PublishSchedules = targets
+                    .Select(c => new Gen.CultureAndScheduleRequestModel
+                    {
+                        Culture = c,
+                        Schedule = schedule,
+                    })
+                    .ToList(),
+            };
+            await _api
+                .Umbraco.Management.Api.V1.Document[id]
+                .Publish.PutAsync(body, cancellationToken: ct);
+            return Empty.Value;
+        });
 
     /// <summary>
     /// Unpublishes a content item via <c>PUT document/{id}/unpublish</c> (generated client, #79).
@@ -627,25 +590,21 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         Guid id,
         IEnumerable<string>? cultures = null,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // `content unpublish` resolves through PublishCulturesAsync and passes its cultures
+            // here, so what it reports is what is sent. Nothing named: a variant document needs
+            // its cultures listed, an invariant one (no named cultures) needs the field omitted.
+            var named = await ResolvePublishCulturesAsync(id, cultures, ct);
+            var body = new Gen.UnpublishDocumentRequestModel
             {
-                // `content unpublish` resolves through PublishCulturesAsync and passes its cultures
-                // here, so what it reports is what is sent. Nothing named: a variant document needs
-                // its cultures listed, an invariant one (no named cultures) needs the field omitted.
-                var named = await ResolvePublishCulturesAsync(id, cultures, ct);
-                var body = new Gen.UnpublishDocumentRequestModel
-                {
-                    Cultures = named.Count > 0 ? named : null,
-                };
-                await _api
-                    .Umbraco.Management.Api.V1.Document[id]
-                    .Unpublish.PutAsync(body, cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+                Cultures = named.Count > 0 ? named : null,
+            };
+            await _api
+                .Umbraco.Management.Api.V1.Document[id]
+                .Unpublish.PutAsync(body, cancellationToken: ct);
+            return Empty.Value;
+        });
 
     // ── Content workflow (recycle bin, move/copy, publish descendants) ─────────
 
@@ -661,26 +620,17 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         Guid id,
         Guid? parentId = null,
         CancellationToken ct = default
-    ) =>
-        ExplainPlacementRefusal(
-            await GuardedApiAsync(
-                ct,
-                async () =>
+    ) => ExplainPlacementRefusal(await GuardedApiAsync(ct, async () =>
+            {
+                var body = new Gen.MoveDocumentRequestModel
                 {
-                    var body = new Gen.MoveDocumentRequestModel
-                    {
-                        Target = parentId is { } p ? new Gen.ReferenceByIdModel { Id = p } : null,
-                    };
-                    await _api
-                        .Umbraco.Management.Api.V1.Document[id]
-                        .Move.PutAsync(body, cancellationToken: ct);
-                    return Empty.Value;
-                }
-            ),
-            "move",
-            id,
-            parentId
-        );
+                    Target = parentId is { } p ? new Gen.ReferenceByIdModel { Id = p } : null,
+                };
+                await _api
+                    .Umbraco.Management.Api.V1.Document[id]
+                    .Move.PutAsync(body, cancellationToken: ct);
+                return Empty.Value;
+            }), "move", id, parentId);
 
     /// <summary>
     /// Rewords Umbraco's generic placement refusal for a move, copy or restore (#363, #395).
@@ -801,17 +751,14 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         CancellationToken ct
     )
     {
-        var copied = await GuardedApiAsync<Guid?>(
-            ct,
-            async () =>
-            {
-                var capture = new NativeResponseHandler();
-                await post(config =>
-                    config.Options.Add(new ResponseHandlerOption { ResponseHandler = capture })
-                );
-                return await CreatedIdAsync(capture, ct);
-            }
-        );
+        var copied = await GuardedApiAsync<Guid?>(ct, async () =>
+        {
+            var capture = new NativeResponseHandler();
+            await post(config =>
+                config.Options.Add(new ResponseHandlerOption { ResponseHandler = capture })
+            );
+            return await CreatedIdAsync(capture, ct);
+        });
 
         if (!copied.IsSuccess)
             return UmbracoResponse<T>.FailureFrom(copied);
@@ -915,31 +862,27 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         bool includeUnpublishedDescendants = false,
         bool wait = false,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var body = new Gen.PublishDocumentWithDescendantsRequestModel
             {
-                var body = new Gen.PublishDocumentWithDescendantsRequestModel
-                {
-                    Cultures = (cultures ?? ["*"]).ToList(),
-                    IncludeUnpublishedDescendants = includeUnpublishedDescendants,
-                };
-                var started = await _api
-                    .Umbraco.Management.Api.V1.Document[id]
-                    .PublishWithDescendants.PutAsync(body, cancellationToken: ct);
+                Cultures = (cultures ?? ["*"]).ToList(),
+                IncludeUnpublishedDescendants = includeUnpublishedDescendants,
+            };
+            var started = await _api
+                .Umbraco.Management.Api.V1.Document[id]
+                .PublishWithDescendants.PutAsync(body, cancellationToken: ct);
 
-                var taskId = started?.TaskId;
-                var complete = started?.IsComplete ?? false;
+            var taskId = started?.TaskId;
+            var complete = started?.IsComplete ?? false;
 
-                // #90: poll the result endpoint until the task reports complete (or we time out).
-                // A synchronously-complete server, or a missing task id, needs no polling.
-                if (wait && !complete && taskId is { } tid)
-                    complete = await PollPublishDescendantsAsync(id, tid, ct);
+            // #90: poll the result endpoint until the task reports complete (or we time out).
+            // A synchronously-complete server, or a missing task id, needs no polling.
+            if (wait && !complete && taskId is { } tid)
+                complete = await PollPublishDescendantsAsync(id, tid, ct);
 
-                return new PublishDescendantsResult { TaskId = taskId, IsComplete = complete };
-            }
-        );
+            return new PublishDescendantsResult { TaskId = taskId, IsComplete = complete };
+        });
 
     /// <summary>
     /// Polls the publish-with-descendants result endpoint until the task completes or
@@ -983,39 +926,35 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         int skip = 0,
         int take = 20,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = parentId is null
+                ? await _api.Umbraco.Management.Api.V1.Tree.Media.Root.GetAsync(
+                    c =>
+                    {
+                        c.QueryParameters.Skip = skip;
+                        c.QueryParameters.Take = take;
+                    },
+                    ct
+                )
+                : await _api.Umbraco.Management.Api.V1.Tree.Media.Children.GetAsync(
+                    c =>
+                    {
+                        c.QueryParameters.ParentId = parentId;
+                        c.QueryParameters.Skip = skip;
+                        c.QueryParameters.Take = take;
+                    },
+                    ct
+                );
+            return new PagedResponse<MediaItemResponse>
             {
-                var paged = parentId is null
-                    ? await _api.Umbraco.Management.Api.V1.Tree.Media.Root.GetAsync(
-                        c =>
-                        {
-                            c.QueryParameters.Skip = skip;
-                            c.QueryParameters.Take = take;
-                        },
-                        ct
-                    )
-                    : await _api.Umbraco.Management.Api.V1.Tree.Media.Children.GetAsync(
-                        c =>
-                        {
-                            c.QueryParameters.ParentId = parentId;
-                            c.QueryParameters.Skip = skip;
-                            c.QueryParameters.Take = take;
-                        },
-                        ct
-                    );
-                return new PagedResponse<MediaItemResponse>
-                {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = await WithMediaTypeAliasesAsync(
-                        (paged?.Items ?? []).Select(MapMediaTreeItem),
-                        ct
-                    ),
-                };
-            }
-        );
+                Total = (int)(paged?.Total ?? 0),
+                Items = await WithMediaTypeAliasesAsync(
+                    (paged?.Items ?? []).Select(MapMediaTreeItem),
+                    ct
+                ),
+            };
+        });
 
     /// <summary>
     /// Gets a single media item by id (issue #42 — name/dates come from <c>variants[]</c>).
@@ -1027,49 +966,44 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<MediaItemResponse>> GetMediaByIdAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // A 200 with no body is not a media item (#119).
+            var m = await _api.Umbraco.Management.Api.V1.Media[id].GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No media item found with id '{id}'.");
+            var variant = (m.Variants ?? []).FirstOrDefault();
+            // #154: as for a document, a missing name or date is drift, not data.
+            RequireVariant($"media/{id}", variant?.Name);
+
+            // The media type's alias and the item's URLs are two independent follow-up reads.
+            // Started together rather than awaited inside the initializer below, where the
+            // ordering would be invisible and they would run one after the other.
+            var aliasTask = m.MediaType?.Id is { } typeId
+                ? MediaTypeAliasAsync(typeId, ct)
+                : Task.FromResult<string?>(null);
+            var urlsTask = MediaUrlsAsync(id, ct);
+            // #205: the by-id body has no parent; the tree does.
+            var parentTask = MediaParentAsync(id, ct);
+            await Task.WhenAll(aliasTask, urlsTask, parentTask);
+
+            return new MediaItemResponse
             {
-                // A 200 with no body is not a media item (#119).
-                var m =
-                    await _api.Umbraco.Management.Api.V1.Media[id].GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No media item found with id '{id}'.");
-                var variant = (m.Variants ?? []).FirstOrDefault();
-                // #154: as for a document, a missing name or date is drift, not data.
-                RequireVariant($"media/{id}", variant?.Name);
-
-                // The media type's alias and the item's URLs are two independent follow-up reads.
-                // Started together rather than awaited inside the initializer below, where the
-                // ordering would be invisible and they would run one after the other.
-                var aliasTask = m.MediaType?.Id is { } typeId
-                    ? MediaTypeAliasAsync(typeId, ct)
-                    : Task.FromResult<string?>(null);
-                var urlsTask = MediaUrlsAsync(id, ct);
-                // #205: the by-id body has no parent; the tree does.
-                var parentTask = MediaParentAsync(id, ct);
-                await Task.WhenAll(aliasTask, urlsTask, parentTask);
-
-                return new MediaItemResponse
-                {
-                    Id = m.Id ?? id,
-                    Name = variant?.Name ?? "",
-                    // The real alias (#222; this used to be the name, because upload matched names
-                    // only). Upload now takes the alias or the name, so the value round-trips.
-                    MediaType = m.MediaType?.Id is { } mtId
-                        ? new ContentTypeRef { Id = mtId, Alias = aliasTask.Result }
-                        : null,
-                    CreateDate = variant?.CreateDate ?? default,
-                    Parent = parentTask.Result,
-                    UpdateDate = variant?.UpdateDate,
-                    // #172: width, height, bytes and extension are all in values[]; they were
-                    // being fetched and thrown away on every read.
-                    Values = MapMediaValueResponses(m.Values),
-                    Urls = urlsTask.Result,
-                };
-            }
-        );
+                Id = m.Id ?? id,
+                Name = variant?.Name ?? "",
+                // The real alias (#222; this used to be the name, because upload matched names
+                // only). Upload now takes the alias or the name, so the value round-trips.
+                MediaType = m.MediaType?.Id is { } mtId
+                    ? new ContentTypeRef { Id = mtId, Alias = aliasTask.Result }
+                    : null,
+                CreateDate = variant?.CreateDate ?? default,
+                Parent = parentTask.Result,
+                UpdateDate = variant?.UpdateDate,
+                // #172: width, height, bytes and extension are all in values[]; they were
+                // being fetched and thrown away on every read.
+                Values = MapMediaValueResponses(m.Values),
+                Urls = urlsTask.Result,
+            };
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<MediaItemResponse>> CreateMediaFolderAsync(
@@ -1077,37 +1011,33 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         Guid? parentId = null,
         Guid? id = null,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // "Folder" is Umbraco's built-in folder media type, resolved by name like every
-                // other media type reference (the shared resolver takes an alias or a name).
-                var folderTypeId = await IdOfAsync(EntityKind.MediaType, "Folder", ct);
-                var folderId = id ?? Guid.NewGuid();
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // "Folder" is Umbraco's built-in folder media type, resolved by name like every
+            // other media type reference (the shared resolver takes an alias or a name).
+            var folderTypeId = await IdOfAsync(EntityKind.MediaType, "Folder", ct);
+            var folderId = id ?? Guid.NewGuid();
 
-                await _api.Umbraco.Management.Api.V1.Media.PostAsync(
-                    new Gen.CreateMediaRequestModel
-                    {
-                        Id = folderId,
-                        MediaType = new Gen.ReferenceByIdModel { Id = folderTypeId },
-                        Parent = parentId is { } p ? new Gen.ReferenceByIdModel { Id = p } : null,
-                        Variants = [new Gen.MediaVariantRequestModel { Name = name }],
-                        // A folder holds no file, so it carries no values at all.
-                        Values = [],
-                    },
-                    cancellationToken: ct
-                );
+            await _api.Umbraco.Management.Api.V1.Media.PostAsync(
+                new Gen.CreateMediaRequestModel
+                {
+                    Id = folderId,
+                    MediaType = new Gen.ReferenceByIdModel { Id = folderTypeId },
+                    Parent = parentId is { } p ? new Gen.ReferenceByIdModel { Id = p } : null,
+                    Variants = [new Gen.MediaVariantRequestModel { Name = name }],
+                    // A folder holds no file, so it carries no values at all.
+                    Values = [],
+                },
+                cancellationToken: ct
+            );
 
-                // The create response is empty; re-read so the caller gets the stored item rather
-                // than an echo of the request (#172's lesson).
-                var hydrated = await GetMediaByIdAsync(folderId, ct);
-                if (hydrated.IsSuccess && hydrated.Data is { } stored)
-                    return string.IsNullOrEmpty(stored.Name) ? stored with { Name = name } : stored;
-                return new MediaItemResponse { Id = folderId, Name = name };
-            }
-        );
+            // The create response is empty; re-read so the caller gets the stored item rather
+            // than an echo of the request (#172's lesson).
+            var hydrated = await GetMediaByIdAsync(folderId, ct);
+            if (hydrated.IsSuccess && hydrated.Data is { } stored)
+                return string.IsNullOrEmpty(stored.Name) ? stored with { Name = name } : stored;
+            return new MediaItemResponse { Id = folderId, Name = name };
+        });
 
     /// <summary>
     /// Uploads a file as a media item via the Umbraco 14+ two-step flow (generated client, #79):
@@ -1142,95 +1072,85 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         Guid? id = null,
         IReadOnlyList<MediaValue>? values = null,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // Step 1: resolve the media type to an id (GUID passthrough, else name search).
+            var mediaTypeId = await IdOfAsync(EntityKind.MediaType, mediaType, ct);
+
+            // Step 2: stage the file bytes to the temporary-file endpoint (shared with the
+            // media snapshot's apply, #226).
+            var temporaryFileId = await StageFileAsync(fileStream, fileName, contentType, ct);
+
+            // Step 3: create the media item, pointing umbracoFile at the staged temp file. The
+            // value shape ({ temporaryFileId }) maps to an UntypedNode like any property value.
+            // A caller-supplied id keeps the item's GUID the same on every instance, which is
+            // what content referencing it by GUID needs to survive a promotion (#226).
+            var mediaId = id ?? Guid.NewGuid();
+            var body = new Gen.CreateMediaRequestModel
             {
-                // Step 1: resolve the media type to an id (GUID passthrough, else name search).
-                var mediaTypeId = await IdOfAsync(EntityKind.MediaType, mediaType, ct);
+                Id = mediaId,
+                MediaType = new Gen.ReferenceByIdModel { Id = mediaTypeId },
+                Parent = parentId is { } p ? new Gen.ReferenceByIdModel { Id = p } : null,
+                Variants = [new Gen.MediaVariantRequestModel { Name = name }],
+                Values =
+                [
+                    new Gen.MediaValueModel
+                    {
+                        Alias = "umbracoFile",
+                        Value = UntypedNodeFactory.FromValue(new { temporaryFileId }),
+                    },
+                    // #220: a media type with required fields cannot be uploaded to without
+                    // them, and there is no media update to set them afterwards.
+                    .. (values ?? []).Select(v => new Gen.MediaValueModel
+                    {
+                        Alias = v.Alias,
+                        Culture = v.Culture,
+                        Segment = v.Segment,
+                        Value = UntypedNodeFactory.FromValue(v.Value),
+                    }),
+                ],
+            };
+            await _api.Umbraco.Management.Api.V1.Media.PostAsync(body, cancellationToken: ct);
 
-                // Step 2: stage the file bytes to the temporary-file endpoint (shared with the
-                // media snapshot's apply, #226).
-                var temporaryFileId = await StageFileAsync(fileStream, fileName, contentType, ct);
-
-                // Step 3: create the media item, pointing umbracoFile at the staged temp file. The
-                // value shape ({ temporaryFileId }) maps to an UntypedNode like any property value.
-                // A caller-supplied id keeps the item's GUID the same on every instance, which is
-                // what content referencing it by GUID needs to survive a promotion (#226).
-                var mediaId = id ?? Guid.NewGuid();
-                var body = new Gen.CreateMediaRequestModel
-                {
-                    Id = mediaId,
-                    MediaType = new Gen.ReferenceByIdModel { Id = mediaTypeId },
-                    Parent = parentId is { } p ? new Gen.ReferenceByIdModel { Id = p } : null,
-                    Variants = [new Gen.MediaVariantRequestModel { Name = name }],
-                    Values =
-                    [
-                        new Gen.MediaValueModel
-                        {
-                            Alias = "umbracoFile",
-                            Value = UntypedNodeFactory.FromValue(new { temporaryFileId }),
-                        },
-                        // #220: a media type with required fields cannot be uploaded to without
-                        // them, and there is no media update to set them afterwards.
-                        .. (values ?? []).Select(v => new Gen.MediaValueModel
-                        {
-                            Alias = v.Alias,
-                            Culture = v.Culture,
-                            Segment = v.Segment,
-                            Value = UntypedNodeFactory.FromValue(v.Value),
-                        }),
-                    ],
-                };
-                await _api.Umbraco.Management.Api.V1.Media.PostAsync(body, cancellationToken: ct);
-
-                // The create response is empty; the id is the client-generated one and the name is
-                // echoed so the command reports a populated item rather than a blank one (#74).
-                // #172: the create response is empty, so this used to echo back a fabricated item
-                // carrying only the id and name the caller already had. Re-read instead, so the
-                // caller gets the URL, dimensions and size of what was actually stored.
-                //
-                // The re-read is best-effort in both directions: a failed read must not fail an
-                // upload that succeeded, and a read that comes back blank must not overwrite what
-                // we already know. So the supplied name stands in whenever the re-read has none
-                // (#74 - the returned item is never blanked).
-                var hydrated = await GetMediaByIdAsync(mediaId, ct);
-                if (hydrated.IsSuccess && hydrated.Data is { } stored)
-                    return string.IsNullOrEmpty(stored.Name) ? stored with { Name = name } : stored;
-                return new MediaItemResponse { Id = mediaId, Name = name };
-            }
-        );
+            // The create response is empty; the id is the client-generated one and the name is
+            // echoed so the command reports a populated item rather than a blank one (#74).
+            // #172: the create response is empty, so this used to echo back a fabricated item
+            // carrying only the id and name the caller already had. Re-read instead, so the
+            // caller gets the URL, dimensions and size of what was actually stored.
+            //
+            // The re-read is best-effort in both directions: a failed read must not fail an
+            // upload that succeeded, and a read that comes back blank must not overwrite what
+            // we already know. So the supplied name stands in whenever the re-read has none
+            // (#74 - the returned item is never blanked).
+            var hydrated = await GetMediaByIdAsync(mediaId, ct);
+            if (hydrated.IsSuccess && hydrated.Data is { } stored)
+                return string.IsNullOrEmpty(stored.Name) ? stored with { Name = name } : stored;
+            return new MediaItemResponse { Id = mediaId, Name = name };
+        });
 
     /// <summary>Deletes a media item via <c>DELETE media/{id}</c> (generated client).</summary>
     /// <param name="id">The media item id.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>An empty success response, or a mapped failure.</returns>
     public Task<UmbracoResponse<Empty>> DeleteMediaAsync(Guid id, CancellationToken ct = default) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api.Umbraco.Management.Api.V1.Media[id].DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+        GuardedApiAsync(ct, async () =>
+        {
+            await _api.Umbraco.Management.Api.V1.Media[id].DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     /// <summary>Moves a media item to the recycle bin via <c>PUT media/{id}/move-to-recycle-bin</c> (issue #67).</summary>
     /// <param name="id">The media item id.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>An empty success response, or a mapped failure.</returns>
     public Task<UmbracoResponse<Empty>> TrashMediaAsync(Guid id, CancellationToken ct = default) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.Media[id]
-                    .MoveToRecycleBin.PutAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+        GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.Media[id]
+                .MoveToRecycleBin.PutAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     /// <summary>
     /// Restores a media item from the recycle bin via <c>PUT recycle-bin/media/{id}/restore</c>
@@ -1252,25 +1172,22 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         // Resolved inside the guarded call (the original parent is a server read) and kept here so
         // a refusal can say where the item was going.
         Guid? parentId = null;
-        var response = await GuardedApiAsync(
-            ct,
-            async () =>
+        var response = await GuardedApiAsync(ct, async () =>
+        {
+            var bin = _api.Umbraco.Management.Api.V1.RecycleBin.Media[id];
+            parentId = target switch
             {
-                var bin = _api.Umbraco.Management.Api.V1.RecycleBin.Media[id];
-                parentId = target switch
-                {
-                    RestoreTarget.UnderParent under => under.Id,
-                    RestoreTarget.ContentRoot => (Guid?)null,
-                    _ => (await bin.OriginalParent.GetAsync(cancellationToken: ct))?.Id,
-                };
-                var body = new Gen.MoveMediaRequestModel
-                {
-                    Target = parentId is { } p ? new Gen.ReferenceByIdModel { Id = p } : null,
-                };
-                await bin.Restore.PutAsync(body, cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+                RestoreTarget.UnderParent under => under.Id,
+                RestoreTarget.ContentRoot => (Guid?)null,
+                _ => (await bin.OriginalParent.GetAsync(cancellationToken: ct))?.Id,
+            };
+            var body = new Gen.MoveMediaRequestModel
+            {
+                Target = parentId is { } p ? new Gen.ReferenceByIdModel { Id = p } : null,
+            };
+            await bin.Restore.PutAsync(body, cancellationToken: ct);
+            return Empty.Value;
+        });
         return ExplainPlacementRefusal(
             response,
             "restore",
@@ -1297,16 +1214,13 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     /// <param name="ct">Cancellation token.</param>
     /// <returns>An empty success response, or a mapped failure.</returns>
     public Task<UmbracoResponse<Empty>> EmptyMediaRecycleBinAsync(CancellationToken ct = default) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api.Umbraco.Management.Api.V1.RecycleBin.Media.DeleteAsync(
-                    cancellationToken: ct
-                );
-                return Empty.Value;
-            }
-        );
+        GuardedApiAsync(ct, async () =>
+        {
+            await _api.Umbraco.Management.Api.V1.RecycleBin.Media.DeleteAsync(
+                cancellationToken: ct
+            );
+            return Empty.Value;
+        });
 
     /// <summary>
     /// Moves a media item under a new parent folder via <c>PUT media/{id}/move</c> (issue #67). A
@@ -1320,27 +1234,17 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         Guid id,
         Guid? parentId = null,
         CancellationToken ct = default
-    ) =>
-        ExplainPlacementRefusal(
-            await GuardedApiAsync(
-                ct,
-                async () =>
+    ) => ExplainPlacementRefusal(await GuardedApiAsync(ct, async () =>
+            {
+                var body = new Gen.MoveMediaRequestModel
                 {
-                    var body = new Gen.MoveMediaRequestModel
-                    {
-                        Target = parentId is { } p ? new Gen.ReferenceByIdModel { Id = p } : null,
-                    };
-                    await _api
-                        .Umbraco.Management.Api.V1.Media[id]
-                        .Move.PutAsync(body, cancellationToken: ct);
-                    return Empty.Value;
-                }
-            ),
-            "move",
-            id,
-            parentId,
-            media: true
-        );
+                    Target = parentId is { } p ? new Gen.ReferenceByIdModel { Id = p } : null,
+                };
+                await _api
+                    .Umbraco.Management.Api.V1.Media[id]
+                    .Move.PutAsync(body, cancellationToken: ct);
+                return Empty.Value;
+            }), "move", id, parentId, media: true);
 
     // ── Media Types ────────────────────────────────────────────────────────────
 
@@ -1494,35 +1398,28 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Guid>> CreateMediaTypeAsync(
         CreateMediaTypeRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var id = request.Id ?? Guid.NewGuid();
+            var body = new Gen.CreateMediaTypeRequestModel
             {
-                var id = request.Id ?? Guid.NewGuid();
-                var body = new Gen.CreateMediaTypeRequestModel
-                {
-                    Id = id,
-                    Name = request.Name,
-                    Alias = request.Alias,
-                    Description = request.Description,
-                    Icon = request.Icon,
-                    IsElement = request.IsElement,
-                    AllowedAsRoot = request.AllowedAsRoot,
-                    VariesByCulture = false,
-                    VariesBySegment = false,
-                    AllowedMediaTypes = [],
-                    Compositions = [],
-                    Containers = [],
-                    Properties = [],
-                };
-                await _api.Umbraco.Management.Api.V1.MediaType.PostAsync(
-                    body,
-                    cancellationToken: ct
-                );
-                return id;
-            }
-        );
+                Id = id,
+                Name = request.Name,
+                Alias = request.Alias,
+                Description = request.Description,
+                Icon = request.Icon,
+                IsElement = request.IsElement,
+                AllowedAsRoot = request.AllowedAsRoot,
+                VariesByCulture = false,
+                VariesBySegment = false,
+                AllowedMediaTypes = [],
+                Compositions = [],
+                Containers = [],
+                Properties = [],
+            };
+            await _api.Umbraco.Management.Api.V1.MediaType.PostAsync(body, cancellationToken: ct);
+            return id;
+        });
 
     /// <summary>Deletes a media type via <c>DELETE media-type/{id}</c> (generated client).</summary>
     /// <param name="id">The media type id.</param>
@@ -1531,17 +1428,11 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Empty>> DeleteMediaTypeAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.MediaType[id]
-                    .DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api.Umbraco.Management.Api.V1.MediaType[id].DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     // ── Document Types ───────────────────────────────────────────────────────
 
@@ -1655,8 +1546,9 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     private async Task<DocumentTypeResponse> ReadDocumentTypeAsync(Guid id, CancellationToken ct)
     {
         // A 200 with no body is not a document type (#119).
-        var dt =
-            await _api.Umbraco.Management.Api.V1.DocumentType[id].GetAsync(cancellationToken: ct)
+        var dt = await _api
+            .Umbraco.Management.Api.V1.DocumentType[id]
+            .GetAsync(cancellationToken: ct)
             ?? throw NotFound($"No document type found with id '{id}'.");
         return new DocumentTypeResponse
         {
@@ -1720,47 +1612,41 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Guid>> CreateDocumentTypeAsync(
         CreateDocumentTypeRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // Settled here so the caller gets the id even when it supplied none.
+            var id = request.Id == Guid.Empty ? Guid.NewGuid() : request.Id;
+            var body = new Gen.CreateDocumentTypeRequestModel
             {
-                // Settled here so the caller gets the id even when it supplied none.
-                var id = request.Id == Guid.Empty ? Guid.NewGuid() : request.Id;
-                var body = new Gen.CreateDocumentTypeRequestModel
+                Id = id,
+                Name = request.Name,
+                Alias = request.Alias,
+                Icon = request.Icon,
+                Description = request.Description,
+                IsElement = request.IsElement,
+                AllowedAsRoot = request.AllowedAsRoot,
+                VariesByCulture = request.VariesByCulture,
+                VariesBySegment = request.VariesBySegment,
+                Cleanup = new Gen.DocumentTypeCleanupModel
                 {
-                    Id = id,
-                    Name = request.Name,
-                    Alias = request.Alias,
-                    Icon = request.Icon,
-                    Description = request.Description,
-                    IsElement = request.IsElement,
-                    AllowedAsRoot = request.AllowedAsRoot,
-                    VariesByCulture = request.VariesByCulture,
-                    VariesBySegment = request.VariesBySegment,
-                    Cleanup = new Gen.DocumentTypeCleanupModel
-                    {
-                        PreventCleanup = request.Cleanup.PreventCleanup,
-                        KeepAllVersionsNewerThanDays = request.Cleanup.KeepAllVersionsNewerThanDays,
-                        KeepLatestVersionPerDayForDays = request
-                            .Cleanup
-                            .KeepLatestVersionPerDayForDays,
-                    },
-                    Containers = [],
-                    Properties = [],
-                    AllowedDocumentTypes = [],
-                    Compositions = [],
-                    AllowedTemplates = request
-                        .AllowedTemplates.Select(t => new Gen.ReferenceByIdModel { Id = t.Id })
-                        .ToList(),
-                };
-                await _api.Umbraco.Management.Api.V1.DocumentType.PostAsync(
-                    body,
-                    cancellationToken: ct
-                );
-                return id;
-            }
-        );
+                    PreventCleanup = request.Cleanup.PreventCleanup,
+                    KeepAllVersionsNewerThanDays = request.Cleanup.KeepAllVersionsNewerThanDays,
+                    KeepLatestVersionPerDayForDays = request.Cleanup.KeepLatestVersionPerDayForDays,
+                },
+                Containers = [],
+                Properties = [],
+                AllowedDocumentTypes = [],
+                Compositions = [],
+                AllowedTemplates = request
+                    .AllowedTemplates.Select(t => new Gen.ReferenceByIdModel { Id = t.Id })
+                    .ToList(),
+            };
+            await _api.Umbraco.Management.Api.V1.DocumentType.PostAsync(
+                body,
+                cancellationToken: ct
+            );
+            return id;
+        });
 
     /// <summary>Deletes a document type via <c>DELETE document-type/{id}</c> (generated client).</summary>
     /// <param name="id">The document type id.</param>
@@ -1769,17 +1655,13 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Empty>> DeleteDocumentTypeAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.DocumentType[id]
-                    .DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.DocumentType[id]
+                .DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     // ── Data Types ───────────────────────────────────────────────────────────
 
@@ -1801,92 +1683,84 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         int take = 20,
         Guid? parentId = null,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // #415: walked once per client, so each page of --all does not walk it again.
-                var all = _dataTypeLeaves ??= await CollectTreeLeavesAsync<DataTypeResponse>(
-                    async (node, s, t, c) =>
-                    {
-                        var items = node is null
-                            ? (
-                                await _api.Umbraco.Management.Api.V1.Tree.DataType.Root.GetAsync(
-                                    q =>
-                                    {
-                                        q.QueryParameters.Skip = s;
-                                        q.QueryParameters.Take = t;
-                                    },
-                                    c
-                                )
-                            )?.Items
-                            : (
-                                await _api.Umbraco.Management.Api.V1.Tree.DataType.Children.GetAsync(
-                                    q =>
-                                    {
-                                        q.QueryParameters.ParentId = node;
-                                        q.QueryParameters.Skip = s;
-                                        q.QueryParameters.Take = t;
-                                    },
-                                    c
-                                )
-                            )?.Items;
-                        return
-                        [
-                            .. (items ?? [])
-                                .Where(i => i.Id is not null)
-                                .Select(i =>
-                                    (
-                                        i.Id!.Value,
-                                        i.IsFolder ?? false,
-                                        new DataTypeResponse
-                                        {
-                                            Id = i.Id!.Value,
-                                            Name = i.Name ?? "",
-                                            EditorUiAlias = i.EditorUiAlias,
-                                            Parent = i.Parent?.Id is { } pId
-                                                ? new ContentParentReference { Id = pId }
-                                                : null,
-                                        }
-                                    )
-                                ),
-                        ];
-                    },
-                    ct
-                );
-                // #176: the tree items carry only the editor UI alias, but editorAlias is what
-                // tells a caller a property's value shape (#174) - the reason the test round
-                // needed it. It is not on the tree, so the page is hydrated from the full bodies,
-                // a batch per chunk (#418). Only the requested page, never the whole tree, so the
-                // cost is bounded by --take.
-                // --parent (#247): a folder's direct children, from the tree parent each leaf has.
-                var scoped = parentId is null ? all : [.. all.Where(d => d.Parent?.Id == parentId)];
-                var page = scoped.Skip(skip).Take(take).ToList();
-                var bodies = await ReadInBatchesAsync(
-                    [.. page.Select(d => d.Id)],
-                    async (chunk, c) =>
-                        (
-                            await _api.Umbraco.Management.Api.V1.DataType.Batch.GetAsync(
-                                q => q.QueryParameters.Id = [.. chunk.Select(i => (Guid?)i)],
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // #415: walked once per client, so each page of --all does not walk it again.
+            var all = _dataTypeLeaves ??= await CollectTreeLeavesAsync<DataTypeResponse>(
+                async (node, s, t, c) =>
+                {
+                    var items = node is null
+                        ? (
+                            await _api.Umbraco.Management.Api.V1.Tree.DataType.Root.GetAsync(
+                                q =>
+                                {
+                                    q.QueryParameters.Skip = s;
+                                    q.QueryParameters.Take = t;
+                                },
                                 c
                             )
-                        )?.Items,
-                    (id, c) =>
-                        _api.Umbraco.Management.Api.V1.DataType[id].GetAsync(cancellationToken: c),
-                    dt => dt.Id,
-                    ct
-                );
-                var hydrated = page.Select(item => Hydrate(item, bodies.GetValueOrDefault(item.Id)))
-                    .ToList();
+                        )?.Items
+                        : (
+                            await _api.Umbraco.Management.Api.V1.Tree.DataType.Children.GetAsync(
+                                q =>
+                                {
+                                    q.QueryParameters.ParentId = node;
+                                    q.QueryParameters.Skip = s;
+                                    q.QueryParameters.Take = t;
+                                },
+                                c
+                            )
+                        )?.Items;
+                    return
+                    [
+                        .. (items ?? [])
+                            .Where(i => i.Id is not null)
+                            .Select(i =>
+                                (
+                                    i.Id!.Value,
+                                    i.IsFolder ?? false,
+                                    new DataTypeResponse
+                                    {
+                                        Id = i.Id!.Value,
+                                        Name = i.Name ?? "",
+                                        EditorUiAlias = i.EditorUiAlias,
+                                        Parent = i.Parent?.Id is { } pId
+                                            ? new ContentParentReference { Id = pId }
+                                            : null,
+                                    }
+                                )
+                            ),
+                    ];
+                },
+                ct
+            );
+            // #176: the tree items carry only the editor UI alias, but editorAlias is what
+            // tells a caller a property's value shape (#174) - the reason the test round
+            // needed it. It is not on the tree, so the page is hydrated from the full bodies,
+            // a batch per chunk (#418). Only the requested page, never the whole tree, so the
+            // cost is bounded by --take.
+            // --parent (#247): a folder's direct children, from the tree parent each leaf has.
+            var scoped = parentId is null ? all : [.. all.Where(d => d.Parent?.Id == parentId)];
+            var page = scoped.Skip(skip).Take(take).ToList();
+            var bodies = await ReadInBatchesAsync(
+                [.. page.Select(d => d.Id)],
+                async (chunk, c) =>
+                    (
+                        await _api.Umbraco.Management.Api.V1.DataType.Batch.GetAsync(
+                            q => q.QueryParameters.Id = [.. chunk.Select(i => (Guid?)i)],
+                            c
+                        )
+                    )?.Items,
+                (id, c) =>
+                    _api.Umbraco.Management.Api.V1.DataType[id].GetAsync(cancellationToken: c),
+                dt => dt.Id,
+                ct
+            );
+            var hydrated = page.Select(item => Hydrate(item, bodies.GetValueOrDefault(item.Id)))
+                .ToList();
 
-                return new PagedResponse<DataTypeResponse>
-                {
-                    Total = scoped.Count,
-                    Items = hydrated,
-                };
-            }
-        );
+            return new PagedResponse<DataTypeResponse> { Total = scoped.Count, Items = hydrated };
+        });
 
     /// <summary>
     /// A data type's full record for the list (#176), or the tree's view when its body could not
@@ -1977,27 +1851,20 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Guid>> CreateDataTypeAsync(
         CreateDataTypeRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var id = request.Id ?? Guid.NewGuid();
+            var body = new Gen.CreateDataTypeRequestModel
             {
-                var id = request.Id ?? Guid.NewGuid();
-                var body = new Gen.CreateDataTypeRequestModel
-                {
-                    Id = id,
-                    Name = request.Name,
-                    EditorAlias = request.EditorAlias,
-                    EditorUiAlias = request.EditorUiAlias,
-                    Values = [],
-                };
-                await _api.Umbraco.Management.Api.V1.DataType.PostAsync(
-                    body,
-                    cancellationToken: ct
-                );
-                return id;
-            }
-        );
+                Id = id,
+                Name = request.Name,
+                EditorAlias = request.EditorAlias,
+                EditorUiAlias = request.EditorUiAlias,
+                Values = [],
+            };
+            await _api.Umbraco.Management.Api.V1.DataType.PostAsync(body, cancellationToken: ct);
+            return id;
+        });
 
     /// <summary>
     /// Updates a data type via <c>PUT data-type/{id}</c> (generated client, issue #59). The PUT
@@ -2013,30 +1880,23 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         Guid id,
         UpdateDataTypeRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var current = await _api
+                .Umbraco.Management.Api.V1.DataType[id]
+                .GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No data type found with id '{id}'.");
+            var body = new Gen.UpdateDataTypeRequestModel
             {
-                var current =
-                    await _api
-                        .Umbraco.Management.Api.V1.DataType[id]
-                        .GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No data type found with id '{id}'.");
-                var body = new Gen.UpdateDataTypeRequestModel
-                {
-                    Name = request.Name ?? current.Name ?? "",
-                    EditorAlias = request.EditorAlias ?? current.EditorAlias ?? "",
-                    EditorUiAlias = request.EditorUiAlias ?? current.EditorUiAlias ?? "",
-                    // Preserve the existing editor configuration values (not exposed by the CLI).
-                    Values = current.Values ?? [],
-                };
-                await _api
-                    .Umbraco.Management.Api.V1.DataType[id]
-                    .PutAsync(body, cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+                Name = request.Name ?? current.Name ?? "",
+                EditorAlias = request.EditorAlias ?? current.EditorAlias ?? "",
+                EditorUiAlias = request.EditorUiAlias ?? current.EditorUiAlias ?? "",
+                // Preserve the existing editor configuration values (not exposed by the CLI).
+                Values = current.Values ?? [],
+            };
+            await _api.Umbraco.Management.Api.V1.DataType[id].PutAsync(body, cancellationToken: ct);
+            return Empty.Value;
+        });
 
     /// <summary>Deletes a data type via <c>DELETE data-type/{id}</c> (generated client, issue #59).</summary>
     /// <param name="id">The data type id.</param>
@@ -2045,17 +1905,11 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Empty>> DeleteDataTypeAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.DataType[id]
-                    .DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api.Umbraco.Management.Api.V1.DataType[id].DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     // ── Languages ────────────────────────────────────────────────────────────
 
@@ -2068,31 +1922,27 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     /// <returns>The configured languages mapped to <see cref="LanguageResponse"/>.</returns>
     public Task<UmbracoResponse<IEnumerable<LanguageResponse>>> GetLanguagesAsync(
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync<IEnumerable<LanguageResponse>>(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.Language.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Skip = 0;
-                        c.QueryParameters.Take = 1000;
-                    },
-                    ct
-                );
-                return (paged?.Items ?? [])
-                    .Select(l => new LanguageResponse
-                    {
-                        IsoCode = l.IsoCode ?? "",
-                        Name = l.Name ?? "",
-                        IsDefault = l.IsDefault ?? false,
-                        IsMandatory = l.IsMandatory ?? false,
-                        FallbackIsoCode = l.FallbackIsoCode,
-                    })
-                    .ToList();
-            }
-        );
+    ) => GuardedApiAsync<IEnumerable<LanguageResponse>>(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.Language.GetAsync(
+                c =>
+                {
+                    c.QueryParameters.Skip = 0;
+                    c.QueryParameters.Take = 1000;
+                },
+                ct
+            );
+            return (paged?.Items ?? [])
+                .Select(l => new LanguageResponse
+                {
+                    IsoCode = l.IsoCode ?? "",
+                    Name = l.Name ?? "",
+                    IsDefault = l.IsDefault ?? false,
+                    IsMandatory = l.IsMandatory ?? false,
+                    FallbackIsoCode = l.FallbackIsoCode,
+                })
+                .ToList();
+        });
 
     /// <summary>
     /// Creates a language via <c>POST language</c> (generated client). The endpoint is keyed
@@ -2106,33 +1956,26 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<LanguageResponse>> CreateLanguageAsync(
         CreateLanguageRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var body = new Gen.CreateLanguageRequestModel
             {
-                var body = new Gen.CreateLanguageRequestModel
-                {
-                    IsoCode = request.IsoCode,
-                    Name = request.Name,
-                    IsDefault = request.IsDefault,
-                    IsMandatory = request.IsMandatory,
-                    FallbackIsoCode = request.FallbackIsoCode,
-                };
-                await _api.Umbraco.Management.Api.V1.Language.PostAsync(
-                    body,
-                    cancellationToken: ct
-                );
-                return new LanguageResponse
-                {
-                    IsoCode = request.IsoCode,
-                    Name = request.Name,
-                    IsDefault = request.IsDefault,
-                    IsMandatory = request.IsMandatory,
-                    FallbackIsoCode = request.FallbackIsoCode,
-                };
-            }
-        );
+                IsoCode = request.IsoCode,
+                Name = request.Name,
+                IsDefault = request.IsDefault,
+                IsMandatory = request.IsMandatory,
+                FallbackIsoCode = request.FallbackIsoCode,
+            };
+            await _api.Umbraco.Management.Api.V1.Language.PostAsync(body, cancellationToken: ct);
+            return new LanguageResponse
+            {
+                IsoCode = request.IsoCode,
+                Name = request.Name,
+                IsDefault = request.IsDefault,
+                IsMandatory = request.IsMandatory,
+                FallbackIsoCode = request.FallbackIsoCode,
+            };
+        });
 
     /// <summary>
     /// Updates a language via <c>PUT language/{isoCode}</c> (generated client, issue #59). The
@@ -2146,42 +1989,37 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         string isoCode,
         UpdateLanguageRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // Read-merge: the PUT is a full replace, so preserve any field left null on the
+            // request (avoids silently clearing default/mandatory/fallback on a name change).
+            var current = await _api
+                .Umbraco.Management.Api.V1.Language[isoCode]
+                .GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No language found with ISO code '{isoCode}'.");
+            var name = request.Name ?? current.Name ?? "";
+            var isDefault = request.IsDefault ?? current.IsDefault ?? false;
+            var isMandatory = request.IsMandatory ?? current.IsMandatory ?? false;
+            var fallback = request.FallbackIsoCode ?? current.FallbackIsoCode;
+            var body = new Gen.UpdateLanguageRequestModel
             {
-                // Read-merge: the PUT is a full replace, so preserve any field left null on the
-                // request (avoids silently clearing default/mandatory/fallback on a name change).
-                var current =
-                    await _api
-                        .Umbraco.Management.Api.V1.Language[isoCode]
-                        .GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No language found with ISO code '{isoCode}'.");
-                var name = request.Name ?? current.Name ?? "";
-                var isDefault = request.IsDefault ?? current.IsDefault ?? false;
-                var isMandatory = request.IsMandatory ?? current.IsMandatory ?? false;
-                var fallback = request.FallbackIsoCode ?? current.FallbackIsoCode;
-                var body = new Gen.UpdateLanguageRequestModel
-                {
-                    Name = name,
-                    IsDefault = isDefault,
-                    IsMandatory = isMandatory,
-                    FallbackIsoCode = fallback,
-                };
-                await _api
-                    .Umbraco.Management.Api.V1.Language[isoCode]
-                    .PutAsync(body, cancellationToken: ct);
-                return new LanguageResponse
-                {
-                    IsoCode = isoCode,
-                    Name = name,
-                    IsDefault = isDefault,
-                    IsMandatory = isMandatory,
-                    FallbackIsoCode = fallback,
-                };
-            }
-        );
+                Name = name,
+                IsDefault = isDefault,
+                IsMandatory = isMandatory,
+                FallbackIsoCode = fallback,
+            };
+            await _api
+                .Umbraco.Management.Api.V1.Language[isoCode]
+                .PutAsync(body, cancellationToken: ct);
+            return new LanguageResponse
+            {
+                IsoCode = isoCode,
+                Name = name,
+                IsDefault = isDefault,
+                IsMandatory = isMandatory,
+                FallbackIsoCode = fallback,
+            };
+        });
 
     /// <summary>Deletes a language via <c>DELETE language/{isoCode}</c> (generated client).</summary>
     /// <param name="isoCode">The ISO code of the language to delete (the endpoint is keyed by iso code).</param>
@@ -2190,17 +2028,13 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Empty>> DeleteLanguageAsync(
         string isoCode,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.Language[isoCode]
-                    .DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.Language[isoCode]
+                .DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     // ── Templates ────────────────────────────────────────────────────────────
 
@@ -2217,29 +2051,25 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         int skip = 0,
         int take = 20,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var all = await TemplateCandidatesAsync(ct);
+            return new PagedResponse<TemplateResponse>
             {
-                var all = await TemplateCandidatesAsync(ct);
-                return new PagedResponse<TemplateResponse>
-                {
-                    Total = all.Count,
-                    Items =
-                    [
-                        .. all.Skip(skip)
-                            .Take(take)
-                            .Select(t => new TemplateResponse
-                            {
-                                Id = t.Id,
-                                Name = t.Name ?? "",
-                                Alias = t.Alias ?? "",
-                            }),
-                    ],
-                };
-            }
-        );
+                Total = all.Count,
+                Items =
+                [
+                    .. all.Skip(skip)
+                        .Take(take)
+                        .Select(t => new TemplateResponse
+                        {
+                            Id = t.Id,
+                            Name = t.Name ?? "",
+                            Alias = t.Alias ?? "",
+                        }),
+                ],
+            };
+        });
 
     /// <summary>
     /// Creates a template via <c>POST template</c> (generated client, issue #59). The id is
@@ -2252,31 +2082,24 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<TemplateResponse>> CreateTemplateAsync(
         CreateTemplateRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var id = request.Id ?? Guid.NewGuid();
+            var body = new Gen.CreateTemplateRequestModel
             {
-                var id = request.Id ?? Guid.NewGuid();
-                var body = new Gen.CreateTemplateRequestModel
-                {
-                    Id = id,
-                    Name = request.Name,
-                    Alias = request.Alias,
-                    Content = request.Content,
-                };
-                await _api.Umbraco.Management.Api.V1.Template.PostAsync(
-                    body,
-                    cancellationToken: ct
-                );
-                return new TemplateResponse
-                {
-                    Id = id,
-                    Name = request.Name,
-                    Alias = request.Alias,
-                };
-            }
-        );
+                Id = id,
+                Name = request.Name,
+                Alias = request.Alias,
+                Content = request.Content,
+            };
+            await _api.Umbraco.Management.Api.V1.Template.PostAsync(body, cancellationToken: ct);
+            return new TemplateResponse
+            {
+                Id = id,
+                Name = request.Name,
+                Alias = request.Alias,
+            };
+        });
 
     /// <summary>
     /// Updates a template via <c>PUT template/{id}</c> (generated client, issue #59). The PUT is
@@ -2292,28 +2115,21 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         Guid id,
         UpdateTemplateRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var current = await _api
+                .Umbraco.Management.Api.V1.Template[id]
+                .GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No template found with id '{id}'.");
+            var body = new Gen.UpdateTemplateRequestModel
             {
-                var current =
-                    await _api
-                        .Umbraco.Management.Api.V1.Template[id]
-                        .GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No template found with id '{id}'.");
-                var body = new Gen.UpdateTemplateRequestModel
-                {
-                    Name = request.Name ?? current.Name ?? "",
-                    Alias = request.Alias ?? current.Alias ?? "",
-                    Content = request.Content ?? current.Content ?? "",
-                };
-                await _api
-                    .Umbraco.Management.Api.V1.Template[id]
-                    .PutAsync(body, cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+                Name = request.Name ?? current.Name ?? "",
+                Alias = request.Alias ?? current.Alias ?? "",
+                Content = request.Content ?? current.Content ?? "",
+            };
+            await _api.Umbraco.Management.Api.V1.Template[id].PutAsync(body, cancellationToken: ct);
+            return Empty.Value;
+        });
 
     /// <summary>Deletes a template via <c>DELETE template/{id}</c> (generated client, issue #59).</summary>
     /// <param name="id">The template id.</param>
@@ -2322,17 +2138,11 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Empty>> DeleteTemplateAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.Template[id]
-                    .DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api.Umbraco.Management.Api.V1.Template[id].DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     // ── Members ──────────────────────────────────────────────────────────────
 
@@ -2351,34 +2161,27 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         int skip = 0,
         int take = 20,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.Filter.Member.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Skip = skip;
-                        c.QueryParameters.Take = take;
-                        // #184: MemberGroupName, not Filter. `filter` is the free-text search
-                        // over name and email, so filtering by group matched nothing and
-                        // returned an empty list with exit 0 - a silent wrong answer.
-                        if (!string.IsNullOrEmpty(group))
-                            c.QueryParameters.MemberGroupName = group;
-                    },
-                    ct
-                );
-                return new PagedResponse<MemberResponse>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.Filter.Member.GetAsync(
+                c =>
                 {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = await LabelMembersAsync(
-                        [.. (paged?.Items ?? []).Select(MapMember)],
-                        ct
-                    ),
-                };
-            }
-        );
+                    c.QueryParameters.Skip = skip;
+                    c.QueryParameters.Take = take;
+                    // #184: MemberGroupName, not Filter. `filter` is the free-text search
+                    // over name and email, so filtering by group matched nothing and
+                    // returned an empty list with exit 0 - a silent wrong answer.
+                    if (!string.IsNullOrEmpty(group))
+                        c.QueryParameters.MemberGroupName = group;
+                },
+                ct
+            );
+            return new PagedResponse<MemberResponse>
+            {
+                Total = (int)(paged?.Total ?? 0),
+                Items = await LabelMembersAsync([.. (paged?.Items ?? []).Select(MapMember)], ct),
+            };
+        });
 
     /// <summary>
     /// Gets a single member by id (issue #42 — name/createDate come from <c>variants[]</c>).
@@ -2390,18 +2193,13 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<MemberResponse>> GetMemberByIdAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // A 200 with no body is not a member (#119).
-                var m =
-                    await _api.Umbraco.Management.Api.V1.Member[id].GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No member found with id '{id}'.");
-                return await LabelMemberAsync(MapMember(m), ct);
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // A 200 with no body is not a member (#119).
+            var m = await _api.Umbraco.Management.Api.V1.Member[id].GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No member found with id '{id}'.");
+            return await LabelMemberAsync(MapMember(m), ct);
+        });
 
     /// <summary>
     /// Resolves a member-type reference - an alias, a name or a GUID id - to its id, as
@@ -2442,68 +2240,64 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<MemberResponse>> CreateMemberAsync(
         CreateMemberRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var reference =
+                request.MemberType.Id != Guid.Empty
+                    ? request.MemberType.Id.ToString()
+                    : request.MemberType.Alias;
+            var memberTypeId = await IdOfAsync(EntityKind.MemberType, reference, ct);
+
+            var id = request.Id ?? Guid.NewGuid();
+            var body = new Gen.CreateMemberRequestModel
             {
-                var reference =
-                    request.MemberType.Id != Guid.Empty
-                        ? request.MemberType.Id.ToString()
-                        : request.MemberType.Alias;
-                var memberTypeId = await IdOfAsync(EntityKind.MemberType, reference, ct);
+                Id = id,
+                Email = request.Email,
+                // The CLI collects only an email; Umbraco requires a username, so reuse it.
+                Username = request.Email,
+                Password = request.Password,
+                IsApproved = request.IsApproved,
+                MemberType = new Gen.ReferenceByIdModel { Id = memberTypeId },
+                Variants = [new Gen.MemberVariantRequestModel { Name = request.Name }],
+                Values = request
+                    .Values.Select(cv => new Gen.MemberValueModel
+                    {
+                        Alias = cv.Alias,
+                        Culture = cv.Culture,
+                        Segment = cv.Segment,
+                        Value = UntypedNodeFactory.FromValue(cv.Value),
+                    })
+                    .ToList(),
+            };
+            await _api.Umbraco.Management.Api.V1.Member.PostAsync(body, cancellationToken: ct);
 
-                var id = request.Id ?? Guid.NewGuid();
-                var body = new Gen.CreateMemberRequestModel
-                {
-                    Id = id,
-                    Email = request.Email,
-                    // The CLI collects only an email; Umbraco requires a username, so reuse it.
-                    Username = request.Email,
-                    Password = request.Password,
-                    IsApproved = request.IsApproved,
-                    MemberType = new Gen.ReferenceByIdModel { Id = memberTypeId },
-                    Variants = [new Gen.MemberVariantRequestModel { Name = request.Name }],
-                    Values = request
-                        .Values.Select(cv => new Gen.MemberValueModel
-                        {
-                            Alias = cv.Alias,
-                            Culture = cv.Culture,
-                            Segment = cv.Segment,
-                            Value = UntypedNodeFactory.FromValue(cv.Value),
-                        })
-                        .ToList(),
-                };
-                await _api.Umbraco.Management.Api.V1.Member.PostAsync(body, cancellationToken: ct);
-
-                // #378: read what was saved, so the result carries the server's fields (createDate,
-                // username, groups, labels) exactly as `member get` shows them, instead of an echo
-                // whose createDate is 0001-01-01.
-                try
-                {
-                    if (
-                        await _api
-                            .Umbraco.Management.Api.V1.Member[id]
-                            .GetAsync(cancellationToken: ct) is
-                        { } saved
-                    )
-                        return await LabelMemberAsync(MapMember(saved), ct);
-                }
-                catch (ApiException)
-                {
-                    // Fall through: the member exists, only the read-back failed.
-                }
-
-                return new MemberResponse
-                {
-                    Id = id,
-                    Email = request.Email,
-                    Name = request.Name,
-                    MemberType = new ContentTypeRef { Id = memberTypeId },
-                    IsApproved = request.IsApproved,
-                };
+            // #378: read what was saved, so the result carries the server's fields (createDate,
+            // username, groups, labels) exactly as `member get` shows them, instead of an echo
+            // whose createDate is 0001-01-01.
+            try
+            {
+                if (
+                    await _api
+                        .Umbraco.Management.Api.V1.Member[id]
+                        .GetAsync(cancellationToken: ct) is
+                    { } saved
+                )
+                    return await LabelMemberAsync(MapMember(saved), ct);
             }
-        );
+            catch (ApiException)
+            {
+                // Fall through: the member exists, only the read-back failed.
+            }
+
+            return new MemberResponse
+            {
+                Id = id,
+                Email = request.Email,
+                Name = request.Name,
+                MemberType = new ContentTypeRef { Id = memberTypeId },
+                IsApproved = request.IsApproved,
+            };
+        });
 
     /// <summary>
     /// Updates a member via <c>PUT member/{id}</c> (generated client, issue #59). The member
@@ -2519,86 +2313,79 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         Guid id,
         UpdateMemberRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var m = await _api.Umbraco.Management.Api.V1.Member[id].GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No member found with id '{id}'.");
+
+            // Preserve every variant, overriding the name only when a new one was supplied.
+            var variants = (m.Variants ?? [])
+                .Select(v => new Gen.MemberVariantRequestModel
+                {
+                    Culture = v.Culture,
+                    Segment = v.Segment,
+                    Name = request.Name ?? v.Name ?? "",
+                })
+                .ToList();
+            // A member with no variant yet (edge case) still needs one to carry a new name.
+            if (variants.Count == 0 && request.Name is not null)
+                variants.Add(new Gen.MemberVariantRequestModel { Name = request.Name });
+
+            // Values are merged by alias + culture + segment rather than replaced, so
+            // setting one property does not clear the rest (#179's rule, applied here too).
+            var values = MergeByKey.Upsert(
+                (m.Values ?? []).Select(v => new Gen.MemberValueModel
+                {
+                    Alias = v.Alias,
+                    Culture = v.Culture,
+                    Segment = v.Segment,
+                    Value = v.Value,
+                }),
+                (request.Values ?? []).Select(v => new Gen.MemberValueModel
+                {
+                    Alias = v.Alias,
+                    Culture = v.Culture,
+                    Segment = v.Segment,
+                    Value = UntypedNodeFactory.FromValue(v.Value),
+                }),
+                v => (v.Alias, v.Culture, v.Segment)
+            );
+
+            var body = new Gen.UpdateMemberRequestModel
             {
-                var m =
-                    await _api.Umbraco.Management.Api.V1.Member[id].GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No member found with id '{id}'.");
+                Email = request.Email ?? m.Email ?? "",
+                Username = request.Username ?? m.Username ?? "",
+                IsApproved = request.IsApproved ?? m.IsApproved ?? false,
+                // Unlocking is a real operation; locking a member out by hand is not, so this
+                // only ever goes false deliberately.
+                IsLockedOut = request.IsLockedOut ?? m.IsLockedOut ?? false,
+                IsTwoFactorEnabled = m.IsTwoFactorEnabled ?? false,
+                // Groups replace wholesale when supplied - a group list is the membership,
+                // not a patch - and are preserved untouched when they are not.
+                Groups = request.Groups is { } g
+                    ? g.Select(x => (Guid?)x).ToList()
+                    : (m.Groups ?? []).ToList(),
+                // Only ever set deliberately. Kiota omits a null string from the body, so a
+                // member's password survives an update that does not mention it - asserted
+                // on the wire rather than assumed, because the cost of being wrong is
+                // locking a member out of a live site.
+                NewPassword = string.IsNullOrEmpty(request.NewPassword)
+                    ? null
+                    : request.NewPassword,
+                Values = values,
+                Variants = variants,
+            };
+            await _api.Umbraco.Management.Api.V1.Member[id].PutAsync(body, cancellationToken: ct);
 
-                // Preserve every variant, overriding the name only when a new one was supplied.
-                var variants = (m.Variants ?? [])
-                    .Select(v => new Gen.MemberVariantRequestModel
-                    {
-                        Culture = v.Culture,
-                        Segment = v.Segment,
-                        Name = request.Name ?? v.Name ?? "",
-                    })
-                    .ToList();
-                // A member with no variant yet (edge case) still needs one to carry a new name.
-                if (variants.Count == 0 && request.Name is not null)
-                    variants.Add(new Gen.MemberVariantRequestModel { Name = request.Name });
-
-                // Values are merged by alias + culture + segment rather than replaced, so
-                // setting one property does not clear the rest (#179's rule, applied here too).
-                var values = MergeByKey.Upsert(
-                    (m.Values ?? []).Select(v => new Gen.MemberValueModel
-                    {
-                        Alias = v.Alias,
-                        Culture = v.Culture,
-                        Segment = v.Segment,
-                        Value = v.Value,
-                    }),
-                    (request.Values ?? []).Select(v => new Gen.MemberValueModel
-                    {
-                        Alias = v.Alias,
-                        Culture = v.Culture,
-                        Segment = v.Segment,
-                        Value = UntypedNodeFactory.FromValue(v.Value),
-                    }),
-                    v => (v.Alias, v.Culture, v.Segment)
-                );
-
-                var body = new Gen.UpdateMemberRequestModel
-                {
-                    Email = request.Email ?? m.Email ?? "",
-                    Username = request.Username ?? m.Username ?? "",
-                    IsApproved = request.IsApproved ?? m.IsApproved ?? false,
-                    // Unlocking is a real operation; locking a member out by hand is not, so this
-                    // only ever goes false deliberately.
-                    IsLockedOut = request.IsLockedOut ?? m.IsLockedOut ?? false,
-                    IsTwoFactorEnabled = m.IsTwoFactorEnabled ?? false,
-                    // Groups replace wholesale when supplied - a group list is the membership,
-                    // not a patch - and are preserved untouched when they are not.
-                    Groups = request.Groups is { } g
-                        ? g.Select(x => (Guid?)x).ToList()
-                        : (m.Groups ?? []).ToList(),
-                    // Only ever set deliberately. Kiota omits a null string from the body, so a
-                    // member's password survives an update that does not mention it - asserted
-                    // on the wire rather than assumed, because the cost of being wrong is
-                    // locking a member out of a live site.
-                    NewPassword = string.IsNullOrEmpty(request.NewPassword)
-                        ? null
-                        : request.NewPassword,
-                    Values = values,
-                    Variants = variants,
-                };
-                await _api
-                    .Umbraco.Management.Api.V1.Member[id]
-                    .PutAsync(body, cancellationToken: ct);
-
-                // Echo the merged member (the PUT returns no body).
-                var mapped = await LabelMemberAsync(MapMember(m), ct);
-                return mapped with
-                {
-                    Email = request.Email ?? mapped.Email,
-                    Name = request.Name ?? mapped.Name,
-                    IsApproved = request.IsApproved ?? mapped.IsApproved,
-                };
-            }
-        );
+            // Echo the merged member (the PUT returns no body).
+            var mapped = await LabelMemberAsync(MapMember(m), ct);
+            return mapped with
+            {
+                Email = request.Email ?? mapped.Email,
+                Name = request.Name ?? mapped.Name,
+                IsApproved = request.IsApproved ?? mapped.IsApproved,
+            };
+        });
 
     /// <summary>
     /// Deletes a member via <c>DELETE member/{id}</c> (generated client).
@@ -2619,27 +2406,21 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Empty>> DeleteMemberAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            try
             {
-                try
-                {
-                    await _api
-                        .Umbraco.Management.Api.V1.Member[id]
-                        .DeleteAsync(cancellationToken: ct);
-                    return Empty.Value;
-                }
-                catch (ApiException ex) when (ex.ResponseStatusCode == 500)
-                {
-                    // Undeclared 500 from a delete that may well have succeeded - verify.
-                    if (await MemberExistsAsync(id, ct))
-                        throw; // still there: a real 500, let the guard surface it
-                    return Empty.Value; // gone: the delete worked despite the 500
-                }
+                await _api.Umbraco.Management.Api.V1.Member[id].DeleteAsync(cancellationToken: ct);
+                return Empty.Value;
             }
-        );
+            catch (ApiException ex) when (ex.ResponseStatusCode == 500)
+            {
+                // Undeclared 500 from a delete that may well have succeeded - verify.
+                if (await MemberExistsAsync(id, ct))
+                    throw; // still there: a real 500, let the guard surface it
+                return Empty.Value; // gone: the delete worked despite the 500
+            }
+        });
 
     /// <summary>
     /// Probes whether a member still exists, used to confirm a delete whose response was an
@@ -2715,34 +2496,27 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Guid>> CreateMemberTypeAsync(
         CreateMemberTypeRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var id = request.Id ?? Guid.NewGuid();
+            var body = new Gen.CreateMemberTypeRequestModel
             {
-                var id = request.Id ?? Guid.NewGuid();
-                var body = new Gen.CreateMemberTypeRequestModel
-                {
-                    Id = id,
-                    Name = request.Name,
-                    Alias = request.Alias,
-                    Description = request.Description,
-                    Icon = request.Icon,
-                    IsElement = false,
-                    AllowedAsRoot = false,
-                    VariesByCulture = false,
-                    VariesBySegment = false,
-                    Compositions = [],
-                    Containers = [],
-                    Properties = [],
-                };
-                await _api.Umbraco.Management.Api.V1.MemberType.PostAsync(
-                    body,
-                    cancellationToken: ct
-                );
-                return id;
-            }
-        );
+                Id = id,
+                Name = request.Name,
+                Alias = request.Alias,
+                Description = request.Description,
+                Icon = request.Icon,
+                IsElement = false,
+                AllowedAsRoot = false,
+                VariesByCulture = false,
+                VariesBySegment = false,
+                Compositions = [],
+                Containers = [],
+                Properties = [],
+            };
+            await _api.Umbraco.Management.Api.V1.MemberType.PostAsync(body, cancellationToken: ct);
+            return id;
+        });
 
     /// <summary>
     /// Updates a member type via a raw-JSON read-merge (issue #56). The member-type PUT is a
@@ -2762,20 +2536,18 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         UpdateMemberTypeRequest request,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            () =>
-                UpdateRawScalarsAsync(
-                    $"umbraco/management/api/v1/member-type/{id}",
-                    new Dictionary<string, string?>
-                    {
-                        ["name"] = request.Name,
-                        ["alias"] = request.Alias,
-                        ["description"] = request.Description,
-                        ["icon"] = request.Icon,
-                    },
-                    ct
-                )
+        GuardedApiAsync(ct, () =>
+            UpdateRawScalarsAsync(
+                $"umbraco/management/api/v1/member-type/{id}",
+                new Dictionary<string, string?>
+                {
+                    ["name"] = request.Name,
+                    ["alias"] = request.Alias,
+                    ["description"] = request.Description,
+                    ["icon"] = request.Icon,
+                },
+                ct
+            )
         );
 
     /// <summary>Deletes a member type via <c>DELETE member-type/{id}</c> (generated client).</summary>
@@ -2785,39 +2557,29 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Empty>> DeleteMemberTypeAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.MemberType[id]
-                    .DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api.Umbraco.Management.Api.V1.MemberType[id].DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<int>> CountMembersOfTypeAsync(
         Guid memberTypeId,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // One item is enough: only the page's total is read.
-                var paged = await _api.Umbraco.Management.Api.V1.Filter.Member.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.MemberTypeId = memberTypeId;
-                        c.QueryParameters.Take = 1;
-                    },
-                    ct
-                );
-                return (int)(paged?.Total ?? 0);
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // One item is enough: only the page's total is read.
+            var paged = await _api.Umbraco.Management.Api.V1.Filter.Member.GetAsync(
+                c =>
+                {
+                    c.QueryParameters.MemberTypeId = memberTypeId;
+                    c.QueryParameters.Take = 1;
+                },
+                ct
+            );
+            return (int)(paged?.Total ?? 0);
+        });
 
     // ── Dictionary ───────────────────────────────────────────────────────────
 
@@ -2852,36 +2614,32 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         int skip = 0,
         int take = 20,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.Dictionary.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Skip = skip;
-                        c.QueryParameters.Take = take;
-                    },
-                    ct
-                );
-                return new PagedResponse<DictionaryItemResponse>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.Dictionary.GetAsync(
+                c =>
                 {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = (paged?.Items ?? [])
-                        .Select(i => new DictionaryItemResponse
-                        {
-                            Id = i.Id ?? Guid.Empty,
-                            Name = i.Name ?? "",
-                            // #290: the overview carries the parent, so rows agree with get.
-                            Parent = i.Parent?.Id is { } p
-                                ? new ContentParentReference { Id = p }
-                                : null,
-                        })
-                        .ToList(),
-                };
-            }
-        );
+                    c.QueryParameters.Skip = skip;
+                    c.QueryParameters.Take = take;
+                },
+                ct
+            );
+            return new PagedResponse<DictionaryItemResponse>
+            {
+                Total = (int)(paged?.Total ?? 0),
+                Items = (paged?.Items ?? [])
+                    .Select(i => new DictionaryItemResponse
+                    {
+                        Id = i.Id ?? Guid.Empty,
+                        Name = i.Name ?? "",
+                        // #290: the overview carries the parent, so rows agree with get.
+                        Parent = i.Parent?.Id is { } p
+                            ? new ContentParentReference { Id = p }
+                            : null,
+                    })
+                    .ToList(),
+            };
+        });
 
     /// <inheritdoc />
     /// <remarks>
@@ -2905,56 +2663,47 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<DictionaryItemResponse>> CreateDictionaryItemAsync(
         CreateDictionaryItemRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await GuardDictionaryIsoCodesAsync(request.Translations, ct);
+
+            var id = request.Id ?? Guid.NewGuid();
+            var body = new Gen.CreateDictionaryItemRequestModel
             {
-                await GuardDictionaryIsoCodesAsync(request.Translations, ct);
+                Id = id,
+                Name = request.Name,
+                Translations = request
+                    .Translations.Select(t => new Gen.DictionaryItemTranslationModel
+                    {
+                        IsoCode = t.IsoCode,
+                        Translation = t.Translation,
+                    })
+                    .ToList(),
+                // #110: create under a parent when one is supplied; a null parent creates at the root.
+                Parent = request.Parent is { } p ? new Gen.ReferenceByIdModel { Id = p.Id } : null,
+            };
+            await _api.Umbraco.Management.Api.V1.Dictionary.PostAsync(body, cancellationToken: ct);
 
-                var id = request.Id ?? Guid.NewGuid();
-                var body = new Gen.CreateDictionaryItemRequestModel
-                {
-                    Id = id,
-                    Name = request.Name,
-                    Translations = request
-                        .Translations.Select(t => new Gen.DictionaryItemTranslationModel
-                        {
-                            IsoCode = t.IsoCode,
-                            Translation = t.Translation,
-                        })
-                        .ToList(),
-                    // #110: create under a parent when one is supplied; a null parent creates at the root.
-                    Parent = request.Parent is { } p
-                        ? new Gen.ReferenceByIdModel { Id = p.Id }
-                        : null,
-                };
-                await _api.Umbraco.Management.Api.V1.Dictionary.PostAsync(
-                    body,
-                    cancellationToken: ct
-                );
+            // #181: this used to echo request.Translations, so a code Umbraco silently
+            // discarded still came back looking saved. Re-read - by the id we generated, not
+            // by name, which would mean listing every item and could match a different one if
+            // names are not unique - and report what the instance actually kept.
+            var stored = await ReadDictionaryItemAsync(id, ct);
+            if (stored.IsSuccess && stored.Data is { } item)
+                return item;
 
-                // #181: this used to echo request.Translations, so a code Umbraco silently
-                // discarded still came back looking saved. Re-read - by the id we generated, not
-                // by name, which would mean listing every item and could match a different one if
-                // names are not unique - and report what the instance actually kept.
-                var stored = await ReadDictionaryItemAsync(id, ct);
-                if (stored.IsSuccess && stored.Data is { } item)
-                    return item;
-
-                // The write succeeded but the read did not. Say so rather than fabricating the
-                // translations, which is the lie this fix exists to remove.
-                return new DictionaryItemResponse
-                {
-                    Id = id,
-                    Name = request.Name,
-                    Translations = null,
-                    Parent = request.Parent is { } parent
-                        ? new ContentParentReference { Id = parent.Id }
-                        : null,
-                };
-            }
-        );
+            // The write succeeded but the read did not. Say so rather than fabricating the
+            // translations, which is the lie this fix exists to remove.
+            return new DictionaryItemResponse
+            {
+                Id = id,
+                Name = request.Name,
+                Translations = null,
+                Parent = request.Parent is { } parent
+                    ? new ContentParentReference { Id = parent.Id }
+                    : null,
+            };
+        });
 
     /// <summary>Deletes a dictionary item via <c>DELETE dictionary/{id}</c> (generated client, issue #59).</summary>
     /// <param name="id">The dictionary item id.</param>
@@ -2963,17 +2712,11 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Empty>> DeleteDictionaryItemAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.Dictionary[id]
-                    .DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api.Umbraco.Management.Api.V1.Dictionary[id].DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     // ── Webhooks ──────────────────────────────────────────────────────────────
 
@@ -3028,26 +2771,22 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
         int skip = 0,
         int take = 20,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.Webhook.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Skip = skip;
-                        c.QueryParameters.Take = take;
-                    },
-                    ct
-                );
-                return new PagedResponse<WebhookResponse>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.Webhook.GetAsync(
+                c =>
                 {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = (paged?.Items ?? []).Select(MapWebhook).ToList(),
-                };
-            }
-        );
+                    c.QueryParameters.Skip = skip;
+                    c.QueryParameters.Take = take;
+                },
+                ct
+            );
+            return new PagedResponse<WebhookResponse>
+            {
+                Total = (int)(paged?.Total ?? 0),
+                Items = (paged?.Items ?? []).Select(MapWebhook).ToList(),
+            };
+        });
 
     /// <summary>
     /// Creates a webhook via <c>POST webhook</c> (generated client) and returns it as
@@ -3068,57 +2807,53 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<WebhookResponse>> CreateWebhookAsync(
         CreateWebhookRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await GuardWebhookEventsAsync(request.Events, ct);
+
+            var id = request.Id ?? Guid.NewGuid();
+            var body = new Gen.CreateWebhookRequestModel
             {
-                await GuardWebhookEventsAsync(request.Events, ct);
+                Id = id,
+                Name = request.Name,
+                Description = request.Description,
+                Url = request.Url,
+                Events = request.Events.ToList(),
+                Enabled = request.Enabled,
+                ContentTypeKeys = request.ContentTypeKeys.Select(k => (Guid?)k).ToList(),
+                Headers = MapWebhookHeaders(request.Headers),
+            };
+            await _api.Umbraco.Management.Api.V1.Webhook.PostAsync(body, cancellationToken: ct);
 
-                var id = request.Id ?? Guid.NewGuid();
-                var body = new Gen.CreateWebhookRequestModel
-                {
-                    Id = id,
-                    Name = request.Name,
-                    Description = request.Description,
-                    Url = request.Url,
-                    Events = request.Events.ToList(),
-                    Enabled = request.Enabled,
-                    ContentTypeKeys = request.ContentTypeKeys.Select(k => (Guid?)k).ToList(),
-                    Headers = MapWebhookHeaders(request.Headers),
-                };
-                await _api.Umbraco.Management.Api.V1.Webhook.PostAsync(body, cancellationToken: ct);
-
-                // #295: read what was saved, so the events have the same shape as in `list`.
-                try
-                {
-                    if (
-                        await _api
-                            .Umbraco.Management.Api.V1.Webhook[id]
-                            .GetAsync(cancellationToken: ct) is
-                        { } saved
-                    )
-                        return MapWebhook(saved);
-                }
-                catch (ApiException)
-                {
-                    // Fall through: the webhook exists, only the read-back failed.
-                }
-
-                return new WebhookResponse
-                {
-                    Id = id,
-                    Name = request.Name,
-                    Description = request.Description,
-                    Url = request.Url,
-                    Enabled = request.Enabled,
-                    // The request has only the aliases; they go in `alias`, never `eventName`.
-                    Events = request.Events.Select(e => new WebhookEvent { Alias = e }).ToList(),
-                    ContentTypeKeys = request.ContentTypeKeys.ToList(),
-                    Headers = request.Headers,
-                };
+            // #295: read what was saved, so the events have the same shape as in `list`.
+            try
+            {
+                if (
+                    await _api
+                        .Umbraco.Management.Api.V1.Webhook[id]
+                        .GetAsync(cancellationToken: ct) is
+                    { } saved
+                )
+                    return MapWebhook(saved);
             }
-        );
+            catch (ApiException)
+            {
+                // Fall through: the webhook exists, only the read-back failed.
+            }
+
+            return new WebhookResponse
+            {
+                Id = id,
+                Name = request.Name,
+                Description = request.Description,
+                Url = request.Url,
+                Enabled = request.Enabled,
+                // The request has only the aliases; they go in `alias`, never `eventName`.
+                Events = request.Events.Select(e => new WebhookEvent { Alias = e }).ToList(),
+                ContentTypeKeys = request.ContentTypeKeys.ToList(),
+                Headers = request.Headers,
+            };
+        });
 
     /// <summary>
     /// Maps command-facing webhook headers onto the generated open "headers" object, whose
@@ -3146,15 +2881,11 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<Empty>> DeleteWebhookAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api.Umbraco.Management.Api.V1.Webhook[id].DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api.Umbraco.Management.Api.V1.Webhook[id].DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -3209,6 +2940,17 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
                 message,
                 CategoryFor(status),
                 ProblemBody(pd)
+            );
+        }
+        // From Kiota 2.2 a body the parse node cannot read arrives wrapped in an ApiException that
+        // carries the (successful) response status, with the JsonException inside. It is the same
+        // #154 case as the bare JsonException below, so it is labelled the same way, with no status.
+        catch (ApiException ex) when (ex.InnerException is JsonException json)
+        {
+            return UmbracoResponse<T>.Failure(
+                0,
+                UnexpectedResponseMessage(json),
+                FailureCategory.UnexpectedResponse
             );
         }
         catch (ApiException ex)
