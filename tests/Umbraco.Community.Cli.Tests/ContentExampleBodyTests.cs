@@ -201,6 +201,18 @@ public class ContentExampleBodyTests
         Assert.Equal(3, request.Values.Count());
     }
 
+    [Fact]
+    public async Task BuildAsync_Output_UsesOnlyKeysContentCreateSchemaPrints()
+    {
+        // The example is a template for content create; content create --schema must describe
+        // it, editorAlias included (ADR 0012).
+        var body = await Example(Seeded());
+
+        var schema = await TestCliRoot.PrintedSchemaAsync("content create");
+
+        Assert.Empty(JsonBodyKeys.FindUnknown(body, schema));
+    }
+
     // ── Parsing ──────────────────────────────────────────────────────────────
 
     [Theory]

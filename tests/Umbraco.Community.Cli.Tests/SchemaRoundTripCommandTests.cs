@@ -254,6 +254,35 @@ public class SchemaRoundTripCommandTests
         );
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" --allow-unknown-keys")]
+    public async Task Update_BodyWithARepeatedKey_FailsWithItsPathAndSendsNothing(string flag)
+    {
+        // Arrange
+        var fake = new FakeUmbracoManagementClient();
+        fake.References[(EntityKind.DocumentType, "probe")] = Id;
+
+        // Act
+        var (exit, _, err) = await RunCapturingErrors(
+            fake,
+            "document-type update probe --json-body {body}" + flag,
+            """{ "name": "A", "name": "B" }"""
+        );
+
+        // Assert
+        var error = JsonNode.Parse(err)!;
+        Assert.Equal(
+            (1, "invalid_argument", true, 0),
+            (
+                exit,
+                error["category"]!.GetValue<string>(),
+                error["message"]!.GetValue<string>().Contains("$.name", StringComparison.Ordinal),
+                fake.RawWrites.Count
+            )
+        );
+    }
+
     [Fact]
     public async Task Update_ReplaceWithAnUnknownKey_FailsAndSendsNothing()
     {

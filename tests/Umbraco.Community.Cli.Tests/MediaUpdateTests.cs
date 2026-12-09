@@ -120,6 +120,17 @@ public class MediaUpdateTests
         FakeUmbracoManagementClient fake,
         string args,
         string body = "{}"
+    ) => (await RunCapturingErrors(fake, args, body)).Exit;
+
+    /// <summary>As <see cref="Run"/>, also returning stderr, where the error envelope goes.</summary>
+    /// <param name="fake">The fake client.</param>
+    /// <param name="args">The arguments after <c>media</c>; <c>{body}</c> becomes a temp file.</param>
+    /// <param name="body">The JSON for <c>{body}</c>.</param>
+    /// <returns>The exit code and stderr.</returns>
+    private static async Task<(int Exit, string Err)> RunCapturingErrors(
+        FakeUmbracoManagementClient fake,
+        string args,
+        string body = "{}"
     )
     {
         var stub = new StubHttpClientFactory();
@@ -139,14 +150,16 @@ public class MediaUpdateTests
         var path = Path.Combine(Path.GetTempPath(), $"body-{Guid.NewGuid()}.json");
         await File.WriteAllTextAsync(path, body);
         var (out_, err) = (Console.Out, Console.Error);
+        var stderr = new StringWriter();
         Console.SetOut(new StringWriter());
-        Console.SetError(new StringWriter());
+        Console.SetError(stderr);
         try
         {
-            return await root.Parse(
+            var exit = await root.Parse(
                     $"--host https://x --token t --output json media {args.Replace("{body}", path)}"
                 )
                 .InvokeAsync();
+            return (exit, stderr.ToString());
         }
         finally
         {
@@ -243,5 +256,56 @@ public class MediaUpdateTests
 
         Assert.NotEqual(0, exit);
         Assert.Null(fake.LastMediaUpdate);
+    }
+
+    // ── unknown keys in the body (#474) ───────────────────────────────────────
+
+    [Fact]
+    public async Task Update_JsonBodyWithAnUnknownKey_FailsAndSendsNothing()
+    {
+        // Arrange
+        var fake = new FakeUmbracoManagementClient();
+
+        // Act
+        var (exit, err) = await RunCapturingErrors(
+            fake,
+            $"update {Id} --json-body {{body}}",
+            """{"values":[{"alias":"title","value":"T","vaule":"x"}]}"""
+        );
+
+        // Assert
+        var error = System.Text.Json.Nodes.JsonNode.Parse(err)!;
+        Assert.Equal(
+            (1, "invalid_argument", true, true),
+            (
+                exit,
+                error["category"]!.GetValue<string>(),
+                error["message"]!
+                    .GetValue<string>()
+                    .Contains("$.values[0].vaule", StringComparison.Ordinal),
+                fake.LastMediaUpdate is null
+            )
+        );
+    }
+
+    [Fact]
+    public async Task Update_AllowUnknownKeys_DropsTheKeyAndSendsTheRest()
+    {
+        var fake = new FakeUmbracoManagementClient();
+
+        var exit = await Run(
+            fake,
+            $"update {Id} --json-body {{body}} --allow-unknown-keys",
+            """{"values":[{"alias":"title","value":"T","vaule":"x"}]}"""
+        );
+
+        Assert.Equal(
+            (0, "title=T"),
+            (
+                exit,
+                fake.LastMediaUpdate!.Value.Request.Values.Select(v => $"{v.Alias}={v.Value}")
+                    .Single()
+            )
+        );
     }
 }

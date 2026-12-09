@@ -19,6 +19,21 @@ and no decisions (those live in `docs/adr/`).
 - **Envelope version** - `meta.schemaVersion` on every JSON result: the version of the CLI's
   output contract. Independent of a snapshot's format version.
 
+## Request bodies (`--json-body`)
+
+- **Schema-noun body** - the `--json-body` of `document-type`, `media-type`, `member-type`,
+  `data-type` and `template`: a Management API request model, sent to Umbraco as written.
+- **Typed body** - a `--json-body` the CLI reads into its own request record before writing:
+  `content create` / `update`, `media update` and `document-blueprint create` / `update`. A key
+  the record has no place for never reaches Umbraco.
+- **Unknown key** - a body key, at any depth, that the body's `--schema` does not define at that
+  position. It fails the command; `--allow-unknown-keys` skips that check, which sends the key on
+  a schema-noun body and drops it on a typed body.
+- **Read shape** - the record `get` prints for the item a typed body writes (`content get`,
+  `media get`). Its keys are also accepted at the same position, so edited `get` output is a
+  valid body; one the request does not have (`documentType`, `variants[].state`) is
+  **read-only**: accepted and ignored.
+
 ## Type references (document, media and member types)
 
 A type can be named three ways:

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Umbraco.Community.Cli.Client;
 using Umbraco.Community.Cli.Commands;
 using Umbraco.Community.Cli.Infrastructure;
@@ -128,5 +129,141 @@ public class JsonBodyModelTests
         );
 
         Assert.DoesNotMatch(@"Umbraco\.|System\.", ex.Message);
+    }
+
+    // ── Unknown keys (#474) ─────────────────────────────────────────────────────
+
+    [Fact]
+    public void Deserialize_UnknownKeysAtAnyDepth_ListsEveryPathInDocumentOrder()
+    {
+        var ex = Assert.Throws<InvalidInputException>(() =>
+            JsonBodyModel.Deserialize<UpdateContentRequest>(
+                """{ "valuez": [], "variants": [{ "nmae": "x" }], "template": { "alais": "home" } }""",
+                allowUnknownKeys: false,
+                "the content update schema"
+            )
+        );
+
+        Assert.Contains(
+            "does not define: $.valuez, $.variants[0].nmae, $.template.alais.",
+            ex.Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public void Deserialize_UnknownKeyAllowed_ReadsTheRestAndDropsIt()
+    {
+        var request = JsonBodyModel.Deserialize<UpdateContentRequest>(
+            """{ "valuez": [], "variants": [{ "name": "Kept", "nmae": "x" }] }""",
+            allowUnknownKeys: true,
+            "the content update schema"
+        )!;
+
+        Assert.Equal("Kept", request.Variants.Single().Name);
+    }
+
+    [Fact]
+    public void Deserialize_ValueOfAnyShape_IsNotChecked()
+    {
+        // A block editor's value has whatever keys its editor takes.
+        var request = JsonBodyModel.Deserialize<UpdateMediaRequest>(
+            """{ "values": [{ "alias": "blocks", "value": { "layout": {}, "anything": [1] } }] }""",
+            allowUnknownKeys: false,
+            "the media update schema"
+        )!;
+
+        Assert.Equal("blocks", request.Values.Single().Alias);
+    }
+
+    [Fact]
+    public void Deserialize_ReadOnlyKeyOfGetAtTheWrongPosition_IsRejected()
+    {
+        // "urls" is a top-level key of content get, not a variant key.
+        var ex = Assert.Throws<InvalidInputException>(() =>
+            JsonBodyModel.Deserialize<UpdateContentRequest>(
+                """{ "variants": [{ "name": "x", "urls": [] }] }""",
+                allowUnknownKeys: false,
+                "the content update schema"
+            )
+        );
+
+        Assert.Contains("$.variants[0].urls", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Deserialize_FullMediaGetOutput_IsAValidMediaUpdateBody()
+    {
+        // Every key media get can print, nulls included, as its output carries them.
+        var get = System.Text.Json.JsonSerializer.Serialize(
+            new MediaItemResponse
+            {
+                Id = Guid.NewGuid(),
+                Name = "Logo",
+                MediaType = new ContentTypeRef
+                {
+                    Id = Guid.NewGuid(),
+                    Alias = "image",
+                    Icon = "icon-picture",
+                    Collection = new ContentParentReference { Id = Guid.NewGuid() },
+                },
+                Parent = new ContentParentReference { Id = Guid.NewGuid() },
+                UpdateDate = DateTimeOffset.UnixEpoch,
+                Values =
+                [
+                    new ContentValueResponse
+                    {
+                        Alias = "umbracoFile",
+                        EditorAlias = "Umbraco.ImageCropper",
+                        Value = JsonNode.Parse("""{ "src": "/media/logo.png", "crops": [] }"""),
+                    },
+                ],
+                Urls = [new UrlInfo { Culture = null, Url = "/media/logo.png" }],
+            }
+        );
+
+        var request = JsonBodyModel.Deserialize<UpdateMediaRequest>(
+            get,
+            allowUnknownKeys: false,
+            "the media update schema"
+        )!;
+
+        Assert.Equal("umbracoFile", request.Values.Single().Alias);
+    }
+
+    /// <summary>
+    /// <c>document-blueprint get</c> and <c>scaffold</c> print the Management API's
+    /// <c>DocumentBlueprintResponseModel</c> verbatim, and the docs pipe them into
+    /// <c>content create</c> and back into the blueprint verbs. A body with every key that model
+    /// has, at every depth, built from the spec, must pass each of those checks.
+    /// </summary>
+    [Fact]
+    public void CheckKeys_EveryKeyOfTheApisBlueprintShape_PassesTheDocumentBodies()
+    {
+        // Arrange
+        var schemas = JsonNode.Parse(
+            File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "spec", "management.json"))
+        )!["components"]!["schemas"]!.AsObject();
+        var body = SpecInstance.Of(schemas, schemas["DocumentBlueprintResponseModel"]!)!;
+
+        // Act
+        var failures = new (string Verb, Action Check)[]
+        {
+            ("content create", () => JsonBodyModel.CheckKeys<CreateContentRequest>(body, "s")),
+            (
+                "document-blueprint create",
+                () => JsonBodyModel.CheckKeys<CreateDocumentBlueprintRequest>(body, "s")
+            ),
+            (
+                "document-blueprint update",
+                () => JsonBodyModel.CheckKeys<UpdateDocumentBlueprintRequest>(body, "s")
+            ),
+        }
+            .Select(c => (c.Verb, Error: Record.Exception(c.Check)?.Message))
+            .Where(r => r.Error is not null)
+            .ToList();
+
+        // Assert
+        Assert.Empty(failures);
     }
 }
