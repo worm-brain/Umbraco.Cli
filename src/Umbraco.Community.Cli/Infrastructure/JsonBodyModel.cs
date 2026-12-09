@@ -94,7 +94,7 @@ public static partial class JsonBodyModel
 
     /// <summary>
     /// Fails on any key in <paramref name="body"/> that <typeparamref name="T"/>'s schema (what
-    /// <c>--schema</c> prints) does not define, at any depth (#474, ADR 0011). The CLI reads the
+    /// <c>--schema</c> prints) does not define, at any depth (#474, ADR 0012). The CLI reads the
     /// body into <typeparamref name="T"/>, and System.Text.Json drops a key the record lacks, so
     /// a misspelt key used to be lost before anything was sent while the command reported
     /// success. Keys <paramref name="readShapes"/> define at the same position are accepted too,

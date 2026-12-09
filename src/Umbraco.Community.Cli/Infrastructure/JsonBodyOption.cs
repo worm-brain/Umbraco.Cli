@@ -51,12 +51,12 @@ public sealed class JsonBodyOption
 
     /// <summary>
     /// Adds <c>--allow-unknown-keys</c>, for a command that checks its body's keys against the
-    /// schema before sending it (ADR 0011). Call before <see cref="AddTo"/>.
+    /// schema before sending it (ADR 0011, ADR 0012). Call before <see cref="AddTo"/>.
     /// </summary>
     /// <param name="typed">
     /// True when the command reads the body into its own request type (content, media,
     /// blueprints): the unknown keys cannot be sent then, so the flag only stops them failing the
-    /// command, and its help says so.
+    /// command, and its help says so (ADR 0012).
     /// </param>
     /// <returns>This instance, for chaining.</returns>
     public JsonBodyOption WithAllowUnknownKeys(bool typed = false)

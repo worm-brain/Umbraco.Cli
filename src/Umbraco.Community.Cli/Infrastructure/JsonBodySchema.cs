@@ -22,7 +22,7 @@ public static class JsonBodySchema
     // must not advertise `"type": ["object", "null"]` (that would let a `null` body pass a
     // validator yet fail the command).
     // Every record is closed (additionalProperties: false): a key the record does not define fails
-    // the command (ADR 0011), and the schema says so. A free-form value (object, JsonNode) stays
+    // the command (ADR 0012), and the schema says so. A free-form value (object, JsonNode) stays
     // open, as it has no properties.
     private static readonly JsonSchemaExporterOptions ExporterOptions = new()
     {

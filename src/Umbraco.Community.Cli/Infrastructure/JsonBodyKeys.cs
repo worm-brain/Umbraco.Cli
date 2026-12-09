@@ -7,10 +7,10 @@ namespace Umbraco.Community.Cli.Infrastructure;
 
 /// <summary>
 /// Finds the keys in a <c>--json-body</c> that its JSON Schema does not define, at any depth, so a
-/// misspelt key or a wrong nested shape fails the command instead of being silently dropped
-/// (ADR 0011). Every <c>--json-body</c> that is checked goes through here: the schema nouns'
-/// Management API bodies (<see cref="ApiBodySchema"/>) and the typed content, media and blueprint
-/// bodies (<see cref="JsonBodyModel"/>).
+/// misspelt key or a wrong nested shape fails the command instead of being silently dropped.
+/// Every <c>--json-body</c> that is checked goes through here: the schema nouns' Management API
+/// bodies (<see cref="ApiBodySchema"/>, ADR 0011) and the typed content, media and blueprint bodies
+/// (<see cref="JsonBodyModel"/>, ADR 0012).
 /// <para>
 /// A body is checked against one or more schema documents at once, and a key is unknown only
 /// where none of them defines it. That is how the output of <c>get</c> stays a valid body: its

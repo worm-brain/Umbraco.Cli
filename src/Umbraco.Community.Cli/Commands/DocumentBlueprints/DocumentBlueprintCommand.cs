@@ -269,7 +269,7 @@ public static class DocumentBlueprintCommand
                                     body.UnknownKeysAllowed(parseResult),
                                     "the document blueprint create schema",
                                     // blueprint get prints the API's document shape, whose keys
-                                    // content get's shape covers position by position (ADR 0011).
+                                    // content get's shape covers position by position (ADR 0012).
                                     typeof(ContentItemResponse)
                                 ) ?? throw new InvalidInputException("Invalid JSON body.");
                         }
