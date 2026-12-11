@@ -588,12 +588,46 @@ public sealed class CommandExecutor
         Func<T?, ListPaging> paging,
         CancellationToken ct
     ) =>
+        RunListAsync(
+            parseResult,
+            call,
+            items,
+            _ => new TableColumns<TItem>(headers, row),
+            paging,
+            ct
+        );
+
+    /// <summary>
+    /// <see cref="RunListAsync{T, TItem}(ParseResult, Func{IUmbracoManagementClient, CancellationToken, Task{UmbracoResponse{T}}}, Func{T, IReadOnlyList{TItem}}, string[], Func{TItem, string[]}, Func{T, ListPaging}, CancellationToken)"/>
+    /// for a list whose human table depends on what came back: <paramref name="columns"/> sees
+    /// the items before the table is drawn, so a column with nothing to show can be left out
+    /// (ADR 0015: <c>searcher query</c> on Umbraco 19). Structured output is the items either way.
+    /// </summary>
+    /// <typeparam name="T">The client result type.</typeparam>
+    /// <typeparam name="TItem">The item type serialized to structured output.</typeparam>
+    /// <param name="parseResult">The parsed command line.</param>
+    /// <param name="call">The client call.</param>
+    /// <param name="items">Selects the items from the result.</param>
+    /// <param name="columns">Chooses the human table's columns for these items.</param>
+    /// <param name="paging">What the result can say about totals and offsets.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The process exit code.</returns>
+    public Task<int> RunListAsync<T, TItem>(
+        ParseResult parseResult,
+        Func<IUmbracoManagementClient, CancellationToken, Task<UmbracoResponse<T>>> call,
+        Func<T?, IReadOnlyList<TItem>> items,
+        Func<IReadOnlyList<TItem>, TableColumns<TItem>> columns,
+        Func<T?, ListPaging> paging,
+        CancellationToken ct
+    ) =>
         RunAsync(
             parseResult,
             call,
             (ctx, data) =>
             {
-                WriteRows(ctx, items(data), headers, row, paging(data));
+                var list = items(data);
+                var (headers, row) = columns(list);
+                WriteRows(ctx, list, headers, row, paging(data));
             },
             ct
         );
@@ -699,13 +733,48 @@ public sealed class CommandExecutor
         int take,
         CancellationToken ct
     ) =>
+        RunPagedAsync(
+            parseResult,
+            call,
+            _ => new TableColumns<TItem>(headers, row),
+            skip,
+            take,
+            ct
+        );
+
+    /// <summary>
+    /// <see cref="RunPagedAsync{TItem}(ParseResult, Func{IUmbracoManagementClient, int, int, CancellationToken, Task{UmbracoResponse{PagedResponse{TItem}}}}, string[], Func{TItem, string[]}, int, int, CancellationToken)"/>
+    /// for a list whose human table depends on what came back (see the
+    /// <see cref="TableColumns{TItem}"/> overload of <c>RunListAsync</c>).
+    /// </summary>
+    /// <typeparam name="TItem">The item type.</typeparam>
+    /// <param name="parseResult">The parsed command line.</param>
+    /// <param name="call">The client call, given the skip and take to request.</param>
+    /// <param name="columns">Chooses the human table's columns for the page (or every page, under <c>--all</c>).</param>
+    /// <param name="skip">The offset requested, for <c>meta.skip</c>. Ignored under <c>--all</c>.</param>
+    /// <param name="take">The page size requested, for <c>meta.take</c>. Ignored under <c>--all</c>.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The process exit code.</returns>
+    public Task<int> RunPagedAsync<TItem>(
+        ParseResult parseResult,
+        Func<
+            IUmbracoManagementClient,
+            int,
+            int,
+            CancellationToken,
+            Task<UmbracoResponse<PagedResponse<TItem>>>
+        > call,
+        Func<IReadOnlyList<TItem>, TableColumns<TItem>> columns,
+        int skip,
+        int take,
+        CancellationToken ct
+    ) =>
         PagingOptions.AllRequested(parseResult)
             ? RunListAsync(
                 parseResult,
                 (client, c) => CollectAllPagesAsync(client, call, c),
                 d => (d?.Items ?? []).ToList(),
-                headers,
-                row,
+                columns,
                 // Every page was read, so the list is complete: total is what was collected and
                 // hasMore is false.
                 d => ListPaging.Complete(d?.Total ?? 0),
@@ -717,8 +786,7 @@ public sealed class CommandExecutor
                 parseResult,
                 (client, c) => call(client, skip, take, c),
                 d => (d?.Items ?? []).ToList(),
-                headers,
-                row,
+                columns,
                 d => new ListPaging(d?.Total, skip, take),
                 ct
             );
@@ -866,3 +934,9 @@ public sealed class CommandExecutor
             ct
         );
 }
+
+/// <summary>A human table's columns: the captions, and how one item fills them.</summary>
+/// <typeparam name="TItem">The item type.</typeparam>
+/// <param name="Headers">The column captions.</param>
+/// <param name="Row">Projects one item into its cells, one per caption.</param>
+public sealed record TableColumns<TItem>(string[] Headers, Func<TItem, string[]> Row);
