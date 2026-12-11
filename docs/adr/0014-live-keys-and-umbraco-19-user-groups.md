@@ -36,9 +36,29 @@ Alternatives rejected:
 `create` is unchanged: there is no live item to read, and a create body is not a `get` round trip.
 `--allow-unknown-keys` still skips the check (and the read) entirely.
 
+### 2. User groups show the newer access fields and set the 19 flag, refused before 19
+
+ADR 0013 sent the Umbraco 19 user-group fields without showing them or letting a caller set them.
+`user-group get` and `list` now read the group raw and show `hasAccessToInvariantForVariant`,
+`elementRootAccess`, `elementStartNode`, `documentBlueprintRootAccess` and
+`documentBlueprintStartNode` when the server returns them; on a major without them they are null
+and so left out of the output. `create` and `update` take `--has-access-to-invariant-for-variant`.
+Without it the ADR 0013 behaviour stands: `true` on create, the group's own value on update.
+
+On Umbraco 17 and 18 the option is **refused** with `request_rejected` before anything is sent,
+naming the `Umbraco:CMS:Content:AllowEditInvariantFromNonDefault` setting that decides it there.
+Those majors ignore the key, so accepting it (with a warning) would report a change that never
+happened, which is what ADR 0011 refuses for body keys; the refusal follows ADR 0013 section 3's
+version check. The version is read only when the option is given; an unknown version still sends.
+
+The element and blueprint fields are shown but have no options (non-goal); an update keeps them.
+
 ## Consequences
 
 - `get | update --json-body -` round-trips on 17, 18 and 19 without `--allow-unknown-keys`.
 - An update whose body has a key the spec lacks makes one more GET before it writes.
 - A key the live item returns but the server's update model ignores is accepted, as a read-only
   key from `get` always was (ADR 0011 section 2).
+- The ADR 0013 consequences that `user-group get` does not show the 19 fields and that the CLI
+  has no option for invariant-for-variant access no longer hold.
+- `user-group get` and `list` read the group as raw JSON rather than through the generated model.

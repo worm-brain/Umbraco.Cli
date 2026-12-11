@@ -131,6 +131,7 @@ public static class UserGroupsCommand
                                 [
                                     .. (s.DocumentPermissions ?? []).Where(p => p.Verbs.Count > 0),
                                 ],
+                                HasAccessToInvariantForVariant = s.HasAccessToInvariantForVariant,
                             },
                             c
                         ),
@@ -260,6 +261,8 @@ public static class UserGroupsCommand
                     .. set.Where(p => p.Verbs.Count > 0),
                 ]
                 : null,
+            // Null leaves the client to carry the group's current value (ADR 0013).
+            HasAccessToInvariantForVariant = given.HasAccessToInvariantForVariant,
         };
     }
 
@@ -496,6 +499,17 @@ public static class UserGroupsCommand
             Description = "Set the media start node to the tree root.",
         };
 
+        // ADR 0014: Umbraco 19 made this a per-group setting; older majors refuse it (the client
+        // checks the server's version) rather than ignore it and report success.
+        private readonly Option<bool?> _invariantForVariant = new(
+            "--has-access-to-invariant-for-variant"
+        )
+        {
+            Description =
+                "Umbraco 19+: let the group edit invariant properties from a non-default language "
+                + "variant. A new group gets true unless this is given; refused on Umbraco 17 and 18.",
+        };
+
         // #217: without these a group could only start at the root, so "editors limited to the
         // Blog node" was not possible.
         private readonly Option<Guid?> _documentStart = new("--document-start-node")
@@ -530,6 +544,7 @@ public static class UserGroupsCommand
             cmd.Add(_allLanguages);
             cmd.Add(_documentRoot);
             cmd.Add(_mediaRoot);
+            cmd.Add(_invariantForVariant);
             cmd.Add(_documentStart);
             cmd.Add(_mediaStart);
             cmd.Add(_documentPermissions);
@@ -587,7 +602,8 @@ public static class UserGroupsCommand
                 parseResult.GetValue(_mediaRoot),
                 parseResult.GetValue(_documentStart),
                 parseResult.GetValue(_mediaStart),
-                ParseDocumentPermissions(parseResult.GetValue(_documentPermissions))
+                ParseDocumentPermissions(parseResult.GetValue(_documentPermissions)),
+                parseResult.GetValue(_invariantForVariant)
             );
     }
 
@@ -606,6 +622,10 @@ public static class UserGroupsCommand
     /// The <c>--document-permission</c> values, one per document; an entry with no verbs removes
     /// that document's permissions on update. Null or empty when not given.
     /// </param>
+    /// <param name="HasAccessToInvariantForVariant">
+    /// Umbraco 19+: whether the group can edit invariant properties from a non-default variant; null
+    /// when not given.
+    /// </param>
     internal readonly record struct SharedGroupValues(
         string? Icon,
         string? Description,
@@ -617,6 +637,7 @@ public static class UserGroupsCommand
         bool? MediaRootAccess,
         Guid? DocumentStartNode,
         Guid? MediaStartNode,
-        IReadOnlyList<DocumentPermission>? DocumentPermissions = null
+        IReadOnlyList<DocumentPermission>? DocumentPermissions = null,
+        bool? HasAccessToInvariantForVariant = null
     );
 }

@@ -59,6 +59,76 @@ internal static class UserGroupServerFields
         return body;
     }
 
+    /// <summary>Sets <c>hasAccessToInvariantForVariant</c> on a body when the caller gave a value.</summary>
+    /// <param name="body">The create or update body; changed in place.</param>
+    /// <param name="value">The value to send, or null to leave the body as it is.</param>
+    /// <returns><paramref name="body"/>.</returns>
+    public static JsonObject Set(JsonObject body, bool? value)
+    {
+        if (value is { } v)
+            body[InvariantForVariant] = v;
+        return body;
+    }
+
+    /// <summary>
+    /// The failure for a request that sets <c>hasAccessToInvariantForVariant</c> on a server older
+    /// than Umbraco 19, which would ignore it and report success (ADR 0014); null when the request
+    /// can go ahead (the field not set, 19 or later, or an unknown version, which still sends).
+    /// </summary>
+    /// <typeparam name="T">The call's payload type.</typeparam>
+    /// <param name="requested">The value the caller set, or null.</param>
+    /// <param name="serverVersion">The server's version from <c>server/information</c>, or null.</param>
+    /// <returns>A <c>request_rejected</c> failure, or null.</returns>
+    public static UmbracoResponse<T>? InvariantForVariantUnsupported<T>(
+        bool? requested,
+        string? serverVersion
+    ) =>
+        requested is not null && VersionSupport.MajorOf(serverVersion) < 19
+            ? UmbracoResponse<T>.Failure(
+                0,
+                $"Umbraco {serverVersion} has no per-group invariant-for-variant access: it was added in "
+                    + "Umbraco 19. Before 19 the Umbraco:CMS:Content:AllowEditInvariantFromNonDefault "
+                    + "setting in appsettings decides it for every group.",
+                FailureCategory.RequestRejected
+            )
+            : null;
+
+    /// <summary>
+    /// Adds the newer majors' access fields, as the server returned them, to a group mapped from
+    /// the generated model (which drops them). A field the server did not return stays null, so it
+    /// is left out of the output on majors that lack it.
+    /// </summary>
+    /// <param name="group">The group mapped from the generated model.</param>
+    /// <param name="raw">The same group as read.</param>
+    /// <returns>The group with the fields filled in.</returns>
+    public static UserGroupResponse WithServerFields(UserGroupResponse group, JsonObject raw) =>
+        group with
+        {
+            HasAccessToInvariantForVariant = Flag(raw, InvariantForVariant),
+            ElementRootAccess = Flag(raw, "elementRootAccess"),
+            ElementStartNode = StartNode(raw, "elementStartNode"),
+            DocumentBlueprintRootAccess = Flag(raw, "documentBlueprintRootAccess"),
+            DocumentBlueprintStartNode = StartNode(raw, "documentBlueprintStartNode"),
+        };
+
+    /// <summary>A boolean field of a raw group, or null when it is absent or not a boolean.</summary>
+    /// <param name="raw">The raw group.</param>
+    /// <param name="field">The field name.</param>
+    /// <returns>The value, or null.</returns>
+    private static bool? Flag(JsonObject raw, string field) =>
+        raw[field] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
+
+    /// <summary>The id of a raw group's <c>{ "id": ... }</c> start-node field, or null for none.</summary>
+    /// <param name="raw">The raw group.</param>
+    /// <param name="field">The field name.</param>
+    /// <returns>The id, or null.</returns>
+    private static Guid? StartNode(JsonObject raw, string field) =>
+        raw[field]?["id"] is JsonValue v
+        && v.TryGetValue<string>(out var s)
+        && Guid.TryParse(s, out var id)
+            ? id
+            : null;
+
     /// <summary>Serializes a generated model to a JSON object, as Kiota would send it.</summary>
     /// <param name="model">The generated request model.</param>
     /// <returns>The model's JSON body.</returns>

@@ -832,9 +832,9 @@ the invite is refused and no user is created. `--username` defaults to the email
 
 ```bash
 umbraco user-group list
-umbraco user-group get <id|alias|name>                    # includes documentPermissions: [{document, verbs}]
-umbraco user-group create --alias <alias> --name <name> [--icon <alias>] [--description <text>] [--section <alias>]... [--culture <iso>]... [--fallback-permission <perm>]... [--has-access-to-all-languages] [--document-root-access | --document-start-node <id>] [--media-root-access | --media-start-node <id>] [--document-permission <id>=<verb>,<verb>]... [--id <guid>]
-umbraco user-group update <id|alias|name> [--alias <alias>] [--name <name>] [--icon <alias>] [--description <text>] [--section <alias>]... [--culture <iso>]... [--fallback-permission <perm>]... [--has-access-to-all-languages] [--document-root-access | --document-start-node <id>] [--media-root-access | --media-start-node <id>] [--document-permission <id>=<verb>,<verb>]...
+umbraco user-group get <id|alias|name>                    # includes documentPermissions: [{document, verbs}], and the 18/19 access fields
+umbraco user-group create --alias <alias> --name <name> [--icon <alias>] [--description <text>] [--section <alias>]... [--culture <iso>]... [--fallback-permission <perm>]... [--has-access-to-all-languages] [--document-root-access | --document-start-node <id>] [--media-root-access | --media-start-node <id>] [--document-permission <id>=<verb>,<verb>]... [--has-access-to-invariant-for-variant] [--id <guid>]
+umbraco user-group update <id|alias|name> [--alias <alias>] [--name <name>] [--icon <alias>] [--description <text>] [--section <alias>]... [--culture <iso>]... [--fallback-permission <perm>]... [--has-access-to-all-languages] [--document-root-access | --document-start-node <id>] [--media-root-access | --media-start-node <id>] [--document-permission <id>=<verb>,<verb>]... [--has-access-to-invariant-for-variant]
 umbraco user-group delete <id|alias|name>... [--force]   # one or several; refused while any has users unless --force; --yes non-interactively
 umbraco user-group add-users <id|alias|name> --user <id|email|username>...      # --user repeatable
 umbraco user-group remove-users <id|alias|name> --user <id|email|username>...   # --user repeatable
@@ -842,6 +842,16 @@ umbraco user-group remove-users <id|alias|name> --user <id|email|username>...   
 
 `update` merges: omitted options keep their values, a list option given replaces that list, and a
 start node and root access clear each other.
+
+`get` and `list` also show the access fields newer majors added, when the server returns them:
+`elementRootAccess` and `elementStartNode` (Umbraco 18+), and `hasAccessToInvariantForVariant`,
+`documentBlueprintRootAccess` and `documentBlueprintStartNode` (Umbraco 19+). On older majors they
+are left out. `--has-access-to-invariant-for-variant` sets whether the group can edit invariant
+properties from a non-default language variant, an Umbraco 19 per-group setting. Without it a new
+group gets `true` (the behaviour before 19) and `update` keeps the group's value. On Umbraco 17
+and 18 the option is refused with `request_rejected` and nothing is sent: there the
+`Umbraco:CMS:Content:AllowEditInvariantFromNonDefault` setting decides it for every group. `update`
+always keeps the element and blueprint access fields; the CLI has no options for them.
 
 `--document-permission` sets a granular permission on one document: the document id, `=`, and the
 verbs separated by commas (`--document-permission 3f7a8b2e-...=Umb.Document.Read,Umb.Document.Update`).

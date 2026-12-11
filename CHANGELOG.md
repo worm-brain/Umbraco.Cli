@@ -15,6 +15,12 @@ section as the GitHub Release notes.
 - `content create --example` knows Umbraco 19's single-value editors (`Umbraco.MediaPicker.Single`,
   `Umbraco.DropDown.Single`, `Umbraco.Slider.Range`).
 
+- `user-group get` and `list` show the access fields Umbraco 18 and 19 added
+  (`hasAccessToInvariantForVariant`, `elementRootAccess`, `elementStartNode`,
+  `documentBlueprintRootAccess`, `documentBlueprintStartNode`) when the server returns them.
+- `user-group create` and `update` take `--has-access-to-invariant-for-variant` to set Umbraco 19's
+  per-group invariant editing; on Umbraco 17 and 18 it is refused with `request_rejected`.
+
 ### Changed
 
 - `update --json-body` on `document-type`, `media-type`, `member-type`, `data-type` and `template`
