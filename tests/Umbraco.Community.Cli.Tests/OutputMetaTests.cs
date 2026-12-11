@@ -38,8 +38,7 @@ public class OutputMetaTests
     /// <summary>The envelope's <c>meta</c> object.</summary>
     /// <param name="json">The envelope.</param>
     /// <returns>Its meta.</returns>
-    private static JsonElement Meta(string json) =>
-        JsonDocument.Parse(json).RootElement.GetProperty("meta");
+    private static JsonElement Meta(string json) => JsonElement.Parse(json).GetProperty("meta");
 
     [Fact]
     public void WriteSuccess_AfterAddMeta_MetaCarriesTheField()

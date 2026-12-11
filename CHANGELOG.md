@@ -8,7 +8,24 @@ section as the GitHub Release notes.
 
 ## [Unreleased]
 
+### Added
+
+- Umbraco 19 support: the tested range is now Umbraco 17.x-19.x, and `auth doctor` reports 19 as
+  supported.
+- `content create --example` knows Umbraco 19's single-value editors (`Umbraco.MediaPicker.Single`,
+  `Umbraco.DropDown.Single`, `Umbraco.Slider.Range`).
+
 ### Changed
+
+- `user-group create` and `update`, and `schema apply` writing a user group, now work on Umbraco
+  19. A new group can edit invariant properties from any variant, as before 19; an update keeps
+  the group's own setting and its element and blueprint access instead of resetting them.
+- On Umbraco 19, `redirect tracking enable|disable` and the `indexer` and `searcher` commands fail
+  with `request_rejected` and say what to do instead, rather than a 404: Umbraco 19 removed those
+  endpoints.
+- `content diff` no longer reports drift for Umbraco 19's label editors (`Umbraco.Label.Text` and
+  the other split label aliases), whose values Umbraco does not take.
+- The tool now starts on a machine that has only a newer .NET runtime (such as .NET 11).
 
 - `create` and `update --json-body` on `document-type`, `media-type`, `member-type`, `data-type`
   and `template` now fail with `invalid_argument` when the body has a key its `--schema` does not

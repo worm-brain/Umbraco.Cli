@@ -94,7 +94,7 @@ public sealed class ExtensionLauncherTests : IDisposable
     }
 
     private static string? CategoryIn(string stderr) =>
-        JsonDocument.Parse(stderr).RootElement.GetProperty("category").GetString();
+        JsonElement.Parse(stderr).GetProperty("category").GetString();
 
     [Fact]
     public async Task RunAsync_Allowed_RunsTheExecutableWithTheArgumentsAndReturnsItsExitCode()

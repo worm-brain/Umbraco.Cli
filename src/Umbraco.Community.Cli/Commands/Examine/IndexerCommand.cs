@@ -18,7 +18,7 @@ public static class IndexerCommand
     {
         var cmd = new Command(
             "indexer",
-            "List, inspect, and rebuild Examine indexes."
+            "List, inspect, and rebuild Examine indexes (Umbraco 17 and 18)."
         ).WithExamples("umbraco indexer list", "umbraco indexer rebuild ExternalIndex --yes");
         cmd.Add(BuildList(executor));
         cmd.Add(BuildGet(executor));

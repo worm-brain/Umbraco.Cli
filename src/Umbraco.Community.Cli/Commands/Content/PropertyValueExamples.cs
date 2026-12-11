@@ -9,7 +9,8 @@ namespace Umbraco.Community.Cli.Commands.Content;
 /// <c>docs/commands.md</c> ("Property value formats") must list the same editors, which a test
 /// checks.
 /// <para>
-/// The shapes were verified by creating content on Umbraco 17.7.0 and reading it back. An editor
+/// The shapes were verified by creating content on Umbraco 17.7.0 (and the 19-only editors on
+/// 19.0.0) and reading it back. An editor
 /// not listed here (a block editor, a package's custom editor) gets a null value, so an example
 /// never guesses a shape; the entry's <c>editorAlias</c> says which editor to look up.
 /// </para>
@@ -45,6 +46,14 @@ public static class PropertyValueExamples
         ["Umbraco.Integer"] = new("Numeric", "5"),
         ["Umbraco.TrueFalse"] = new("True/false", "true"),
         ["Umbraco.ContentPicker"] = new("Content picker", $"\"{DocumentId}\""),
+        // Umbraco 19 splits some editors into single and multiple aliases (ADR 0013). The shapes were
+        // verified on 19.0.0: the single media picker and dropdown still take a one-entry array.
+        ["Umbraco.MediaPicker.Single"] = new(
+            "Single media picker (19+)",
+            $$"""[{"key":"{{NewGuid}}","mediaKey":"{{MediaId}}","mediaTypeAlias":"Image","crops":[],"focalPoint":null}]"""
+        ),
+        ["Umbraco.DropDown.Single"] = new("Single select dropdown (19+)", """["News"]"""),
+        ["Umbraco.Slider.Range"] = new("Range slider (19+)", """{"from":10,"to":20}"""),
     };
 
     /// <summary>The placeholder for a media item's id, which only the caller knows.</summary>

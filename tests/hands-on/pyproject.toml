@@ -5,7 +5,7 @@
 name = "umbraco-cli-hands-on"
 version = "0"
 requires-python = ">=3.9"
-dependencies = ["umbraco-spawn-harness @ git+https://github.com/worm-brain/umbraco-spawn-harness@v0.1.0"]
+dependencies = ["umbraco-spawn-harness @ git+https://github.com/worm-brain/umbraco-spawn-harness@v0.2.0"]
 
 [tool.uv]
 package = false

@@ -320,7 +320,7 @@ public class SchemaValueFormatTests
 
         // Act
         string Rows(string envelope) =>
-            JsonDocument.Parse(envelope).RootElement.GetProperty("data").GetRawText();
+            JsonElement.Parse(envelope).GetProperty("data").GetRawText();
 
         // Assert
         Assert.Equal(Rows(matching), Rows(mismatched));

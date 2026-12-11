@@ -8564,7 +8564,7 @@
     },
     {
       "name": "indexer",
-      "description": "List, inspect, and rebuild Examine indexes.\n\nExamples:\n  umbraco indexer list\n  umbraco indexer rebuild ExternalIndex --yes",
+      "description": "List, inspect, and rebuild Examine indexes (Umbraco 17 and 18).\n\nExamples:\n  umbraco indexer list\n  umbraco indexer rebuild ExternalIndex --yes",
       "arguments": [],
       "options": [],
       "commands": [
@@ -8663,7 +8663,7 @@
     },
     {
       "name": "searcher",
-      "description": "List Examine searchers and query them.\n\nExamples:\n  umbraco searcher query ExternalIndex --term news",
+      "description": "List Examine searchers and query them (Umbraco 17 and 18).\n\nExamples:\n  umbraco searcher query ExternalIndex --term news",
       "arguments": [],
       "options": [],
       "commands": [

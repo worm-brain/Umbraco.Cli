@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json.Nodes;
 using Umbraco.Community.Cli.Client;
 
 namespace Umbraco.Community.Cli.Tests;
@@ -127,7 +128,10 @@ public class UserAdminClientTests
     public async Task UpdateUserGroupAsync_PutsToByIdEndpoint()
     {
         var id = Guid.NewGuid();
-        var (client, handler) = ClientReturning("", HttpStatusCode.OK);
+        var (client, handler) = ClientReturning(
+            $$"""{ "id": "{{id}}", "alias": "editors", "name": "Editors" }""",
+            HttpStatusCode.OK
+        );
 
         var result = await client.UpdateUserGroupAsync(
             id,
@@ -135,7 +139,7 @@ public class UserAdminClientTests
             CancellationToken.None
         );
 
-        Assert.True(result.IsSuccess);
+        Assert.True(result.IsSuccess, result.ErrorMessage);
         Assert.Equal(HttpMethod.Put, handler.LastMethod);
         Assert.Contains($"user-group/{id}", handler.LastUri!.AbsoluteUri);
         Assert.Contains("Renamed", handler.LastBody);
@@ -170,6 +174,85 @@ public class UserAdminClientTests
             );
 
         Assert.Contains(node.ToString(), handler.RequestBodies.Last(b => b is not null));
+    }
+
+    [Fact]
+    public async Task UpdateUserGroupAsync_GroupHasNewerMajorFields_KeepsTheirValues()
+    {
+        // ADR 0013: the PUT replaces the whole group, so the fields the generated model lacks (19's
+        // hasAccessToInvariantForVariant, 18's element access) are carried from the group as read.
+        var id = Guid.NewGuid();
+        var handler = new RoutingHandler()
+            .When(
+                r => r.Method == HttpMethod.Get,
+                HttpStatusCode.OK,
+                $$"""
+                { "id": "{{id}}", "alias": "editors", "name": "Editors", "permissions": [],
+                  "hasAccessToInvariantForVariant": false, "elementRootAccess": true }
+                """
+            )
+            .When(_ => true, HttpStatusCode.OK, "");
+
+        await Wire.Client(handler)
+            .UpdateUserGroupAsync(
+                id,
+                new UpdateUserGroupRequest { Alias = "editors", Name = "Renamed" },
+                CancellationToken.None
+            );
+
+        var put = JsonNode.Parse(handler.RequestBodies.Last(b => b is not null)!)!;
+        Assert.Equal(
+            (false, true),
+            (
+                put["hasAccessToInvariantForVariant"]!.GetValue<bool>(),
+                put["elementRootAccess"]!.GetValue<bool>()
+            )
+        );
+    }
+
+    [Fact]
+    public async Task UpdateUserGroupAsync_GroupNotFound_FailsWithoutPutting()
+    {
+        var handler = new RoutingHandler().When(
+            _ => true,
+            HttpStatusCode.NotFound,
+            """{ "title": "User group not found" }"""
+        );
+
+        var result = await Wire.Client(handler)
+            .UpdateUserGroupAsync(
+                Guid.NewGuid(),
+                new UpdateUserGroupRequest { Alias = "editors", Name = "Renamed" },
+                CancellationToken.None
+            );
+
+        Assert.Equal(
+            (false, 404, false),
+            (
+                result.IsSuccess,
+                result.StatusCode,
+                handler.Recordings.Any(r => r.Method == HttpMethod.Put)
+            )
+        );
+    }
+
+    [Fact]
+    public async Task CreateUserGroupAsync_SendsInvariantForVariantAccess()
+    {
+        // ADR 0013: Umbraco 19 answers a create without hasAccessToInvariantForVariant with a 400;
+        // 17 and 18 ignore it, so it is always sent, defaulting to the pre-19 behaviour.
+        var handler = new RoutingHandler().When(_ => true, HttpStatusCode.Created, "");
+
+        await Wire.Client(handler)
+            .CreateUserGroupAsync(
+                new CreateUserGroupRequest { Alias = "editors", Name = "Editors" },
+                CancellationToken.None
+            );
+
+        var post = JsonNode.Parse(
+            handler.Recordings.First(r => r.Method == HttpMethod.Post).Body!
+        )!;
+        Assert.True(post["hasAccessToInvariantForVariant"]!.GetValue<bool>());
     }
 
     [Fact]

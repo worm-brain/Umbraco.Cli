@@ -139,9 +139,9 @@ public class AuthDoctorTests
     [Fact]
     public void SupportedVersionCheck_OutOfRange_NamesBothVersions()
     {
-        var check = AuthDoctorCommand.SupportedVersionCheck("19.0.0");
+        var check = AuthDoctorCommand.SupportedVersionCheck("20.0.0");
 
-        Assert.Equal(VersionSupport.OutOfRangeMessage("19.0.0"), check.Detail);
+        Assert.Equal(VersionSupport.OutOfRangeMessage("20.0.0"), check.Detail);
     }
 
     [Fact]

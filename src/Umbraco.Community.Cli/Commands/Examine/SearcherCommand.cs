@@ -15,9 +15,10 @@ public static class SearcherCommand
     /// <returns>The configured command.</returns>
     public static Command Build(CommandExecutor executor)
     {
-        var cmd = new Command("searcher", "List Examine searchers and query them.").WithExamples(
-            "umbraco searcher query ExternalIndex --term news"
-        );
+        var cmd = new Command(
+            "searcher",
+            "List Examine searchers and query them (Umbraco 17 and 18)."
+        ).WithExamples("umbraco searcher query ExternalIndex --term news");
         cmd.Add(BuildList(executor));
         cmd.Add(BuildQuery(executor));
         return cmd;

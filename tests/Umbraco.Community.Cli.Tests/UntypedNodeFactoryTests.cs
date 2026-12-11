@@ -18,7 +18,7 @@ public class UntypedNodeFactoryTests
     /// </summary>
     /// <param name="json">A JSON document literal.</param>
     /// <returns>The root element of the parsed document.</returns>
-    private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement;
+    private static JsonElement Parse(string json) => JsonElement.Parse(json);
 
     /// <summary>
     /// Tracer: a JSON string maps to an <see cref="UntypedString"/> carrying the same value.
