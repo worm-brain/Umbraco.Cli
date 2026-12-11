@@ -17,14 +17,30 @@ public static class SchemaPipeline
     /// <param name="client">The authenticated management client.</param>
     /// <param name="snapshotPath">The snapshot file path, or <c>-</c> for stdin.</param>
     /// <param name="ct">Cancellation token.</param>
+    /// <param name="refuseCrossMajor">
+    /// Refuse a snapshot from another Umbraco major instead of warning (ADR 0016): set by a real
+    /// <c>apply</c> without <c>--allow-cross-major</c>.
+    /// </param>
     /// <returns>The computed diff, or the export failure. Snapshot load errors surface as exceptions the executor maps to a clean error.</returns>
+    /// <exception cref="SafetyRefusalException">
+    /// <paramref name="refuseCrossMajor"/> is set and the snapshot's major is not the site's.
+    /// </exception>
     public static async Task<UmbracoResponse<SchemaDiff>> DiffAgainstLiveAsync(
         IUmbracoManagementClient client,
         string snapshotPath,
-        CancellationToken ct
+        CancellationToken ct,
+        bool refuseCrossMajor = false
     )
     {
         var desired = await SchemaFile.LoadAsync(snapshotPath, ct);
+        // Before the live export, so a refusal reads nothing more.
+        await CrossMajorSync.CheckAsync(
+            client,
+            "schema",
+            desired.UmbracoVersion,
+            refuseCrossMajor,
+            ct
+        );
         // Only the kinds the snapshot manages are read (#292, #198): a section the snapshot does
         // not have is left alone, so reading it would be wasted.
         var current = await SchemaExporter.ExportAsync(

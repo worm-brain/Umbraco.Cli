@@ -14,6 +14,10 @@ section as the GitHub Release notes.
   supported.
 - `content create --example` knows Umbraco 19's single-value editors (`Umbraco.MediaPicker.Single`,
   `Umbraco.DropDown.Single`, `Umbraco.Slider.Range`).
+- Schema and content snapshots record the Umbraco version they were exported from
+  (`umbracoVersion`). `schema diff` and `content diff` warn when it is another major than the
+  target's, and `schema apply` and `content apply` refuse such a snapshot unless
+  `--allow-cross-major` is given (`--dry-run` only warns). Older snapshots are not checked.
 
 ### Changed
 

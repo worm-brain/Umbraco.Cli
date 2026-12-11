@@ -21,3 +21,4 @@ something an earlier ADR decided (see [AGENTS.md](../../AGENTS.md)).
 | [0011](0011-reject-unknown-json-body-keys.md) | Reject unknown keys in the schema nouns' --json-body | Accepted; extended by 0012 |
 | [0012](0012-reject-unknown-keys-typed-json-body.md) | Reject unknown keys in the typed --json-body commands | Accepted |
 | [0013](0013-support-umbraco-19.md) | Support Umbraco 19 from the 17 client | Accepted |
+| [0016](0016-warn-cross-major-snapshot-sync.md) | Check the Umbraco major before syncing schema or content | Accepted |

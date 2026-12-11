@@ -239,7 +239,7 @@ umbraco content copy <id> [--parent <id>] [--include-descendants] [--relate]   #
 umbraco content publish-descendants <id> [--culture <csv>] [--include-unpublished] [--wait]   # --wait polls to completion
 umbraco content export [--root <id>] [--out <file>]        # dump subtree/site to a snapshot
 umbraco content diff <snapshot>                            # diff a snapshot vs live (read-only)
-umbraco content apply <snapshot> [--no-state] [--prune [--exclude-type <alias|id>]... [--exclude-root <id>]...] [--dry-run]   # reconcile bodies + publish state; --prune deletes, needs --yes
+umbraco content apply <snapshot> [--no-state] [--prune [--exclude-type <alias|id>]... [--exclude-root <id>]...] [--allow-cross-major] [--dry-run]   # reconcile bodies + publish state; --prune deletes, needs --yes
 
 # Bulk ops over many ids (from --file or stdin), with a per-item results array:
 umbraco content bulk delete [--file ids.txt]               # permanent; needs --yes
@@ -1196,6 +1196,7 @@ umbraco schema apply schema.json --dry-run                 # preview the full ap
 umbraco schema apply schema.json                           # reconcile (create + update; never deletes by default)
 umbraco schema apply schema.json --prune --yes             # also delete live entities absent from the snapshot
 umbraco schema apply schema.json --prune --force --yes     # ...even types in use, languages, dictionary parents, files a template names
+umbraco schema apply schema.json --allow-cross-major       # apply a snapshot exported from another Umbraco major
 ```
 
 How it works:
@@ -1294,7 +1295,7 @@ How it works:
 - **Fidelity** - the snapshot stores each entity's verbatim Management-API body, so nothing is
   lost (document-type properties/compositions, data-type configuration, template Razor). The
   snapshot is
-  `{ schemaVersion, dictionaryValueFormat?, documentTypes[], mediaTypes[], memberTypes[], dataTypes[], templates[], languages[], dictionaryItems[], memberGroups[], userGroups[], partialViews[]?, stylesheets[]?, scripts[]? }`,
+  `{ schemaVersion, dictionaryValueFormat?, umbracoVersion?, documentTypes[], mediaTypes[], memberTypes[], dataTypes[], templates[], languages[], dictionaryItems[], memberGroups[], userGroups[], partialViews[]?, stylesheets[]?, scripts[]? }`,
   at **snapshot version 4**. A version-3 snapshot has no static-file sections, so it is still
   read, with files not managed. Anything older is refused - re-export it.
 - **`dictionaryValueFormat` records how the source site stores dictionary values** (`text`,
@@ -1303,6 +1304,13 @@ How it works:
   `diff` or `apply` would write dictionary items, they print a `warning:` on stderr. They never
   refuse: values are promoted as they are, without conversion. A snapshot without the field
   (older, or exported from a site whose manifests could not be read) gives no warning.
+- **`umbracoVersion` records the Umbraco version of the source site** (as `server/information`
+  reports it, e.g. `18.4.0`). When its major differs from the target's, `diff` prints a
+  `warning:` on stderr naming both, and `apply` refuses (exit `2`, `refused`) unless
+  `--allow-cross-major` is given; `apply --dry-run` warns and previews. Majors can rename property
+  editors and change value shapes, so such a diff shows drift that is not real. A snapshot without
+  the field (exported before it existed) is not checked. See
+  [Sync across an Umbraco upgrade](agent-guide.md#sync-across-an-umbraco-upgrade).
 - **Two kinds are shaped, not verbatim** - a dictionary item gets its `parent` (the item read has
   none) and its translations sorted by ISO code. A user group leaves out its document and media
   start nodes and its per-document permissions, since they name content on one instance; apply
@@ -1342,8 +1350,12 @@ umbraco content apply content.json --prune --exclude-type contactSubmission --ex
 
 - **Full fidelity** - each document is stored as its verbatim Management-API body (all variants,
   all property values). A document's raw body does not carry its parent, so placement is recorded
-  separately: `{ contentVersion, root, documents[] }` where each entry is `{ id, parent, body }`,
-  in tree pre-order (parents before children).
+  separately: `{ contentVersion, root, umbracoVersion?, documents[] }` where each entry is
+  `{ id, parent, body }`, in tree pre-order (parents before children).
+- **Same Umbraco major** - `umbracoVersion` records the source site's Umbraco version, and diff and
+  apply check it against the target's major exactly as `schema` does: `diff` warns, `apply`
+  refuses without `--allow-cross-major`, `apply --dry-run` warns. See
+  [Sync across an Umbraco upgrade](agent-guide.md#sync-across-an-umbraco-upgrade).
 - **Content, not instance history** - diff and apply compare a normalised body: the per-variant
   `createDate`, `updateDate`, `publishDate`, scheduled dates, `flags` and `state`, and the
   top-level `isTrashed` and `flags`, are ignored, `documentType` is compared by `id` only (its

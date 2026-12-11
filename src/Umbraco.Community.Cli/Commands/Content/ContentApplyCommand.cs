@@ -75,6 +75,8 @@ public static class ContentApplyCommand
         cmd.Add(noStateOpt);
         cmd.Add(excludeTypeOpt);
         cmd.Add(excludeRootOpt);
+        var crossMajorOpt = CrossMajorSync.CreateOption();
+        cmd.Add(crossMajorOpt);
         // The exclusions only narrow a prune. Without --prune they would be silently ignored,
         // which reads as "these are protected"; refuse them instead.
         cmd.Validators.Add(result =>
@@ -105,10 +107,12 @@ public static class ContentApplyCommand
                     parseResult,
                     async (ctx, c) =>
                     {
+                        // A dry run only warns, so the whole plan can still be previewed.
                         var diff = await ContentPipeline.DiffAgainstLiveAsync(
                             ctx.Client,
                             parseResult.GetValue(snapshotArg)!,
-                            c
+                            c,
+                            refuseCrossMajor: !ctx.DryRun && !parseResult.GetValue(crossMajorOpt)
                         );
                         if (!diff.IsSuccess)
                             return UmbracoResponse<ContentApplyResult>.Failure(

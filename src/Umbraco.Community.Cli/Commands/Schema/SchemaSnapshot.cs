@@ -62,6 +62,20 @@ public sealed class SchemaSnapshot
     [JsonPropertyName("dictionaryValueFormat")]
     public string? DictionaryValueFormat { get; set; }
 
+    /// <summary>
+    /// The Umbraco version of the site the snapshot was exported from, as its
+    /// <c>server/information</c> reports it (ADR 0016). <c>schema diff</c> warns, and
+    /// <c>schema apply</c> refuses without <c>--allow-cross-major</c>, when its major differs from
+    /// the target's.
+    /// <para>
+    /// Null (and left out of the file) when unknown: a snapshot written before the field existed,
+    /// or a site whose version could not be read; then nothing is checked. An optional header like
+    /// <see cref="DictionaryValueFormat"/>, so it does not change the layout version.
+    /// </para>
+    /// </summary>
+    [JsonPropertyName("umbracoVersion")]
+    public string? UmbracoVersion { get; set; }
+
     // Every section below is nullable, and null means ABSENT: the snapshot does not manage that
     // kind, so diff and apply skip it and --prune deletes none of it (#292 for the files, #198 for
     // the rest). A snapshot built in code starts with every type section present and empty, as an
