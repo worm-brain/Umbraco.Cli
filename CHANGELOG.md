@@ -14,7 +14,6 @@ section as the GitHub Release notes.
   supported.
 - `content create --example` knows Umbraco 19's single-value editors (`Umbraco.MediaPicker.Single`,
   `Umbraco.DropDown.Single`, `Umbraco.Slider.Range`).
-
 - `user-group get` and `list` show the access fields Umbraco 18 and 19 added
   (`hasAccessToInvariantForVariant`, `elementRootAccess`, `elementStartNode`,
   `documentBlueprintRootAccess`, `documentBlueprintStartNode`) when the server returns them.

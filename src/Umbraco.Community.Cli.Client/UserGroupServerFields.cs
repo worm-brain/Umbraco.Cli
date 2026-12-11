@@ -86,7 +86,8 @@ internal static class UserGroupServerFields
         requested is not null && VersionSupport.MajorOf(serverVersion) < 19
             ? UmbracoResponse<T>.Failure(
                 0,
-                $"Umbraco {serverVersion} has no per-group invariant-for-variant access: it was added in "
+                $"Umbraco {VersionSupport.MajorOf(serverVersion)} has no per-group invariant-for-variant "
+                    + "access: it was added in "
                     + "Umbraco 19. Before 19 the Umbraco:CMS:Content:AllowEditInvariantFromNonDefault "
                     + "setting in appsettings decides it for every group.",
                 FailureCategory.RequestRejected
