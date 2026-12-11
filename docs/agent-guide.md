@@ -719,6 +719,26 @@ umbraco schema apply schema.json && umbraco media apply ./media && umbraco conte
 
 A media snapshot is a directory (`media.json` plus `files/`), so it can't be piped.
 
+### Sync across an Umbraco upgrade
+
+A schema or content snapshot records the Umbraco version it was exported from
+(`umbracoVersion`). Umbraco majors can rename built-in property editors and change how values are
+stored: Umbraco 19, for one, moves data types to new single and multiple editor aliases
+(`Umbraco.MediaPicker.Single`, `Umbraco.DropDown.Single`, ...) during its upgrade. A snapshot from
+the old major then shows drift that is not real on the upgraded site, and applying it would write
+the old aliases back, undoing the migration, or fail part way with a 400. So when the majors
+differ, `schema diff` and `content diff` print a `warning:` on stderr, and `schema apply` and
+`content apply` refuse (exit `2`, category `refused`) unless `--allow-cross-major` is given.
+
+Keep every environment you sync between on the same major:
+
+1. Upgrade the source and the targets to the new major (the upgrade migrates each site's own data).
+2. Re-export the snapshots from an upgraded site, so they carry the new major's aliases and shapes.
+3. Diff and apply as before.
+
+If the environments must be synced while they are on different majors, diff first, read every
+`Changed` row, and only then apply with `--allow-cross-major`. Media snapshots are not checked.
+
 ### Bulk operations from a query
 
 Bulk commands read ids from `--file` or stdin, and report each id on its own in the `data`

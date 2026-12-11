@@ -36,17 +36,29 @@ public static class SchemaExporter
     /// the snapshot as not managing files: <c>schema export --no-files</c>, and the live side of a
     /// diff against a snapshot that does not manage them (no point reading every file).
     /// </param>
-    /// <returns>The assembled snapshot, or the first failure encountered.</returns>
-    public static Task<UmbracoResponse<SchemaSnapshot>> ExportAsync(
+    /// <returns>
+    /// The assembled snapshot, headed with the site's Umbraco version (ADR 0016), or the first
+    /// failure encountered.
+    /// </returns>
+    public static async Task<UmbracoResponse<SchemaSnapshot>> ExportAsync(
         IUmbracoManagementClient client,
         CancellationToken ct,
         bool includeFiles = true
-    ) =>
-        ExportAsync(
+    )
+    {
+        var snapshot = await ExportAsync(
             client,
             SchemaKinds.All.Where(k => includeFiles || k.File is null).ToList(),
             ct
         );
+        // Only a snapshot to keep records the version: the live side of a diff (the overload
+        // below) does not need it, and the check reads the site's version itself.
+        if (snapshot.IsSuccess)
+            snapshot.Data!.UmbracoVersion = CrossMajorSync.HeaderVersion(
+                await client.GetServerVersionAsync(ct)
+            );
+        return snapshot;
+    }
 
     /// <summary>
     /// Exports only <paramref name="kinds"/>; every other section is absent. The live side of a
