@@ -230,9 +230,10 @@ public class SchemaRoundTripCommandTests
         string path
     )
     {
-        // Arrange
+        // Arrange: the live item is read for its keys (ADR 0014), and has neither.
         var fake = new FakeUmbracoManagementClient();
         fake.References[(EntityKind.DocumentType, "probe")] = Id;
+        fake.DocumentTypeRaw[Id] = JsonNode.Parse($$"""{ "id": "{{Id}}", "alias": "probe" }""")!;
 
         // Act
         var (exit, _, err) = await RunCapturingErrors(
@@ -349,6 +350,45 @@ public class SchemaRoundTripCommandTests
         Assert.Equal(
             (0, "Leaflet"),
             (exit, fake.LastSchemaMerge!.Value.Body["name"]!.GetValue<string>())
+        );
+    }
+
+    [Theory]
+    [InlineData("document-type", EntityKind.DocumentType)]
+    [InlineData("media-type", EntityKind.MediaType)]
+    [InlineData("member-type", EntityKind.MemberType)]
+    public async Task Update_BodyWithAKeyTheLiveItemReturns_SendsItUnchanged(
+        string noun,
+        EntityKind kind
+    )
+    {
+        // Arrange: Umbraco 18+ returns allowedInLibrary, which the bundled 17 spec lacks
+        // (ADR 0014); get | update must round-trip without --allow-unknown-keys.
+        var fake = new FakeUmbracoManagementClient();
+        fake.References[(kind, "thing")] = Id;
+        var live = JsonNode.Parse(
+            $$"""{ "id": "{{Id}}", "alias": "thing", "name": "Thing", "allowedInLibrary": false }"""
+        )!;
+        (
+            kind switch
+            {
+                EntityKind.DocumentType => fake.DocumentTypeRaw,
+                EntityKind.MediaType => fake.MediaTypeRaw,
+                _ => fake.MemberTypeRaw,
+            }
+        )[Id] = live;
+
+        // Act
+        var (exit, _) = await Run(
+            fake,
+            $"{noun} update thing --json-body {{body}}",
+            """{ "name": "Renamed", "allowedInLibrary": true }"""
+        );
+
+        // Assert
+        Assert.Equal(
+            (0, true),
+            (exit, fake.LastSchemaMerge!.Value.Body["allowedInLibrary"]!.GetValue<bool>())
         );
     }
 

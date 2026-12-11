@@ -6734,6 +6734,14 @@
               "hasDefault": false
             },
             {
+              "name": "--has-access-to-invariant-for-variant",
+              "aliases": [],
+              "description": "Umbraco 19+: let the group edit invariant properties from a non-default language variant. A new group gets true unless this is given; refused on Umbraco 17 and 18.",
+              "type": "flag",
+              "required": false,
+              "hasDefault": false
+            },
+            {
               "name": "--document-start-node",
               "aliases": [],
               "description": "Content node id the group's content tree starts at (instead of the root).",
@@ -6864,6 +6872,14 @@
               "name": "--media-root-access",
               "aliases": [],
               "description": "Set the media start node to the tree root.",
+              "type": "flag",
+              "required": false,
+              "hasDefault": false
+            },
+            {
+              "name": "--has-access-to-invariant-for-variant",
+              "aliases": [],
+              "description": "Umbraco 19+: let the group edit invariant properties from a non-default language variant. A new group gets true unless this is given; refused on Umbraco 17 and 18.",
               "type": "flag",
               "required": false,
               "hasDefault": false

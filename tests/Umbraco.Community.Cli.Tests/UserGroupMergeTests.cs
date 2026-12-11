@@ -222,4 +222,40 @@ public class UserGroupMergeTests
 
         Assert.Empty(Assert.Single(parsed).Verbs);
     }
+
+    [Fact]
+    public void Merge_InvariantForVariantGiven_SetsIt()
+    {
+        var request = UserGroupsCommand.Merge(
+            Editors with
+            {
+                HasAccessToInvariantForVariant = true,
+            },
+            null,
+            null,
+            NothingGiven with
+            {
+                HasAccessToInvariantForVariant = false,
+            }
+        );
+
+        Assert.False(request.HasAccessToInvariantForVariant);
+    }
+
+    [Fact]
+    public void Merge_InvariantForVariantNotGiven_LeavesItToTheClientToCarry()
+    {
+        // ADR 0013: null keeps the live group's value, which the client reads raw and carries.
+        var request = UserGroupsCommand.Merge(
+            Editors with
+            {
+                HasAccessToInvariantForVariant = false,
+            },
+            null,
+            null,
+            NothingGiven
+        );
+
+        Assert.Null(request.HasAccessToInvariantForVariant);
+    }
 }

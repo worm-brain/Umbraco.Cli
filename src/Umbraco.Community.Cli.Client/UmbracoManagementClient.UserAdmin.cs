@@ -72,18 +72,22 @@ public sealed partial class UmbracoManagementClient
         CancellationToken ct = default
     ) => GuardedApiAsync(ct, async () =>
         {
-            var paged = await _api.Umbraco.Management.Api.V1.UserGroup.GetAsync(
-                c =>
-                {
-                    c.QueryParameters.Skip = skip;
-                    c.QueryParameters.Take = take;
-                },
+            // Read raw, so the fields newer majors added that the generated model lacks can be
+            // shown as get shows them (ADR 0014).
+            var raw = await GetRawJsonAsync(
+                $"umbraco/management/api/v1/user-group?skip={skip}&take={take}",
                 ct
             );
             return new PagedResponse<UserGroupResponse>
             {
-                Total = (int)(paged?.Total ?? 0),
-                Items = (paged?.Items ?? []).Select(MapUserGroup).ToList(),
+                Total =
+                    raw["total"] is JsonValue t && t.TryGetValue<long>(out var total)
+                        ? (int)total
+                        : 0,
+                Items =
+                [
+                    .. (raw["items"] as JsonArray ?? []).OfType<JsonObject>().Select(MapUserGroup),
+                ],
             };
         });
 
@@ -93,19 +97,23 @@ public sealed partial class UmbracoManagementClient
         CancellationToken ct = default
     ) => GuardedApiAsync(ct, async () =>
         {
-            // A 200 with no body is not a user group (#119).
-            var g = await _api
-                .Umbraco.Management.Api.V1.UserGroup[id]
-                .GetAsync(cancellationToken: ct)
+            // A 200 with no body is not a user group (#119). Read raw, so the fields newer majors
+            // added that the generated model lacks can be shown (ADR 0014).
+            var raw = await ReadUserGroupRawAsync(id, ct)
                 ?? throw NotFound($"No user group found with id '{id}'.");
-            return MapUserGroup(g);
+            return MapUserGroup(raw);
         });
 
     /// <inheritdoc />
-    public Task<UmbracoResponse<UserGroupResponse>> CreateUserGroupAsync(
+    public async Task<UmbracoResponse<UserGroupResponse>> CreateUserGroupAsync(
         CreateUserGroupRequest request,
         CancellationToken ct = default
-    ) => GuardedApiAsync(ct, async () =>
+    ) =>
+        // Refused before anything is sent where the server would ignore it (ADR 0014).
+        UserGroupServerFields.InvariantForVariantUnsupported<UserGroupResponse>(
+            request.HasAccessToInvariantForVariant,
+            request.HasAccessToInvariantForVariant is null ? null : await GetServerVersionAsync(ct)
+        ) ?? await GuardedApiAsync(ct, async () =>
         {
             // Client-generated id (Umbraco 14+ accepts a supplied GUID), because the 201 body is
             // empty and the id is needed for the read-back below.
@@ -142,7 +150,10 @@ public sealed partial class UmbracoManagementClient
             await SendRawJsonAsync(
                 Method.POST,
                 "umbraco/management/api/v1/user-group",
-                UserGroupServerFields.Complete(body, current: null),
+                UserGroupServerFields.Complete(
+                    UserGroupServerFields.Set(body, request.HasAccessToInvariantForVariant),
+                    current: null
+                ),
                 ct
             );
 
@@ -150,12 +161,7 @@ public sealed partial class UmbracoManagementClient
             // aliasCanBeChanged, a normalised description) match `user-group get`.
             try
             {
-                if (
-                    await _api
-                        .Umbraco.Management.Api.V1.UserGroup[id]
-                        .GetAsync(cancellationToken: ct) is
-                    { } saved
-                )
+                if (await ReadUserGroupRawAsync(id, ct) is { } saved)
                     return MapUserGroup(saved);
             }
             catch (ApiException)
@@ -183,11 +189,16 @@ public sealed partial class UmbracoManagementClient
         });
 
     /// <inheritdoc />
-    public Task<UmbracoResponse<Empty>> UpdateUserGroupAsync(
+    public async Task<UmbracoResponse<Empty>> UpdateUserGroupAsync(
         Guid id,
         UpdateUserGroupRequest request,
         CancellationToken ct = default
-    ) => GuardedApiAsync(ct, async () =>
+    ) =>
+        // Refused before anything is sent where the server would ignore it (ADR 0014).
+        UserGroupServerFields.InvariantForVariantUnsupported<Empty>(
+            request.HasAccessToInvariantForVariant,
+            request.HasAccessToInvariantForVariant is null ? null : await GetServerVersionAsync(ct)
+        ) ?? await GuardedApiAsync(ct, async () =>
         {
             var path = $"umbraco/management/api/v1/user-group/{id}";
             // The PUT replaces the whole group. Carry the group's current granular permissions
@@ -227,7 +238,10 @@ public sealed partial class UmbracoManagementClient
             await SendRawJsonAsync(
                 Method.PUT,
                 path,
-                UserGroupServerFields.Complete(body, currentRaw),
+                UserGroupServerFields.Complete(
+                    UserGroupServerFields.Set(body, request.HasAccessToInvariantForVariant),
+                    currentRaw
+                ),
                 ct
             );
             return Empty.Value;
@@ -351,6 +365,41 @@ public sealed partial class UmbracoManagementClient
     /// <summary>A node reference for a start node, or null for none.</summary>
     private static Gen.ReferenceByIdModel? Ref(Guid? id) =>
         id is { } value ? new Gen.ReferenceByIdModel { Id = value } : null;
+
+    /// <summary>Reads a user group verbatim, with the fields the generated model lacks.</summary>
+    /// <param name="id">The group's id.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The group, or null when the response had no body or it was not a JSON object.</returns>
+    private async Task<JsonObject?> ReadUserGroupRawAsync(Guid id, CancellationToken ct)
+    {
+        try
+        {
+            return await GetRawJsonAsync($"umbraco/management/api/v1/user-group/{id}", ct)
+                as JsonObject;
+        }
+        catch (ApiException e) when (e.ResponseStatusCode == 204)
+        {
+            // No body at all, as the typed read returned null for (#119).
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Maps a user group as read to the command-facing view, including the fields newer majors
+    /// added that the generated model lacks (ADR 0014).
+    /// </summary>
+    /// <param name="raw">The group as the server returned it.</param>
+    /// <returns>The mapped group.</returns>
+    private static UserGroupResponse MapUserGroup(JsonObject raw) =>
+        UserGroupServerFields.WithServerFields(
+            MapUserGroup(
+                UserGroupServerFields.FromJson(
+                    raw,
+                    Gen.UserGroupResponseModel.CreateFromDiscriminatorValue
+                )!
+            ),
+            raw
+        );
 
     /// <summary>Maps a generated user-group response model to the command-facing DTO.</summary>
     /// <param name="g">The generated model.</param>
