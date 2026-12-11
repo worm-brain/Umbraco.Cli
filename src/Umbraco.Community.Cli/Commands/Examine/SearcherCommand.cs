@@ -6,7 +6,8 @@ using Umbraco.Community.Cli.Infrastructure;
 namespace Umbraco.Community.Cli.Commands.Examine;
 
 /// <summary>
-/// Wires the read-only <c>searcher</c> noun (issue #121): list Examine searchers and query one.
+/// Wires the read-only <c>searcher</c> noun (issue #121): list searchers and query one. Umbraco 17
+/// and 18 answer through Examine, Umbraco 19 through Umbraco Search (ADR 0014).
 /// </summary>
 public static class SearcherCommand
 {
@@ -17,7 +18,10 @@ public static class SearcherCommand
     {
         var cmd = new Command(
             "searcher",
-            "List Examine searchers and query them (Umbraco 17 and 18)."
+            "List searchers and query them.\n\n"
+                + "Umbraco 17 and 18 query their Examine searchers; on Umbraco 19 every Umbraco "
+                + "Search index is queried by its alias, and a result carries the item's name and "
+                + "objectType instead of a score and fields."
         ).WithExamples("umbraco searcher query ExternalIndex --term news");
         cmd.Add(BuildList(executor));
         cmd.Add(BuildQuery(executor));
@@ -28,9 +32,10 @@ public static class SearcherCommand
     {
         var cmd = new Command(
             "list",
-            "List the registered Examine multi-searchers.\n\n"
-                + "This is often empty (it is on Umbraco 17): every index can still be queried by its "
-                + "name - see 'umbraco indexer list'."
+            "List the registered searchers.\n\n"
+                + "On Umbraco 17 and 18 these are the Examine multi-searchers, a list that is often "
+                + "empty (it is on Umbraco 17): every index can still be queried by its name - see "
+                + "'umbraco indexer list'. On Umbraco 19 they are the index aliases."
         ).WithExamples("umbraco searcher list");
         var (skipOpt, takeOpt) = PagingOptions.Add(cmd);
         cmd.SetAction(
@@ -55,7 +60,8 @@ public static class SearcherCommand
             "Query a searcher, or an index, for a term.\n\n"
                 + "Give an index name from 'umbraco indexer list' (e.g. ExternalIndex), or its "
                 + "searcherName (ExternalSearcher), which is mapped to the index when Umbraco does "
-                + "not register it as a searcher."
+                + "not register it as a searcher. On Umbraco 19 give the index alias (e.g. "
+                + "Umb_Content)."
         ).WithExamples(
             "umbraco searcher query ExternalIndex --term Docker",
             "umbraco searcher query ExternalSearcher --term news --take 10"
@@ -85,7 +91,12 @@ public static class SearcherCommand
                             c
                         ),
                     ["Id", "Score"],
-                    r => new[] { r.Id, r.Score.ToString("0.###", CultureInfo.CurrentCulture) },
+                    r =>
+                        new[]
+                        {
+                            r.Id,
+                            r.Score?.ToString("0.###", CultureInfo.CurrentCulture) ?? "",
+                        },
                     parseResult.GetValue(skipOpt),
                     parseResult.GetValue(takeOpt),
                     ct

@@ -7,7 +7,8 @@ namespace Umbraco.Community.Cli.Commands.Examine;
 
 /// <summary>
 /// Wires the <c>indexer</c> noun (issue #121): list Examine indexes, inspect one, and rebuild.
-/// <c>rebuild</c> is an expensive server-side action, so it is confirmation-gated.
+/// <c>rebuild</c> is an expensive server-side action, so it is confirmation-gated. Umbraco 17 and 18
+/// answer through Examine, Umbraco 19 through Umbraco Search (ADR 0014).
 /// </summary>
 public static class IndexerCommand
 {
@@ -18,7 +19,10 @@ public static class IndexerCommand
     {
         var cmd = new Command(
             "indexer",
-            "List, inspect, and rebuild Examine indexes (Umbraco 17 and 18)."
+            "List, inspect, and rebuild search indexes.\n\n"
+                + "Umbraco 17 and 18 list their Examine indexes; Umbraco 19 lists its Umbraco Search "
+                + "indexes, named by index alias (e.g. Umb_Content), without fieldCount, canRebuild "
+                + "or searcherName."
         ).WithExamples("umbraco indexer list", "umbraco indexer rebuild ExternalIndex --yes");
         cmd.Add(BuildList(executor));
         cmd.Add(BuildGet(executor));
@@ -28,7 +32,7 @@ public static class IndexerCommand
 
     private static Command BuildList(CommandExecutor executor)
     {
-        var cmd = new Command("list", "List the Examine indexes.").WithExamples(
+        var cmd = new Command("list", "List the search indexes.").WithExamples(
             "umbraco indexer list",
             "umbraco indexer list --output json"
         );
@@ -45,7 +49,7 @@ public static class IndexerCommand
                             i.Name,
                             i.HealthStatus ?? "",
                             i.DocumentCount.ToString(CultureInfo.CurrentCulture),
-                            i.CanRebuild.ToString(),
+                            i.CanRebuild?.ToString() ?? "",
                         },
                     parseResult.GetValue(skipOpt),
                     parseResult.GetValue(takeOpt),
@@ -60,7 +64,10 @@ public static class IndexerCommand
         var cmd = new Command("get", "Get an index by name.").WithExamples(
             "umbraco indexer get ExternalIndex"
         );
-        var nameArg = new Argument<string>("name") { Description = "Index name." };
+        var nameArg = new Argument<string>("name")
+        {
+            Description = "Index name (the index alias on Umbraco 19).",
+        };
         cmd.Add(nameArg);
         cmd.SetAction(
             (parseResult, ct) =>
@@ -78,7 +85,10 @@ public static class IndexerCommand
         var cmd = new Command("rebuild", "Rebuild an index by name (expensive).")
             .WithExamples("umbraco indexer rebuild ExternalIndex")
             .Mutating();
-        var nameArg = new Argument<string>("name") { Description = "Index name." };
+        var nameArg = new Argument<string>("name")
+        {
+            Description = "Index name (the index alias on Umbraco 19).",
+        };
         cmd.Add(nameArg);
         cmd.SetAction(
             (parseResult, ct) =>

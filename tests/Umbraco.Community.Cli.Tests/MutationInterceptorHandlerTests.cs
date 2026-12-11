@@ -261,4 +261,37 @@ public class MutationInterceptorHandlerTests
     [InlineData("OPTIONS", false)]
     public void IsMutating_ClassifiesMethods(string method, bool expected) =>
         Assert.Equal(expected, MutationInterceptorHandler.IsMutating(new HttpMethod(method)));
+
+    [Theory]
+    [InlineData(MutationInterceptPolicy.Block)]
+    [InlineData(MutationInterceptPolicy.Preview)]
+    public async Task SendAsync_UmbracoSearchQueryUnderReadOnlyOrDryRun_IsSent(
+        MutationInterceptPolicy policy
+    )
+    {
+        // ADR 0014: Umbraco 19's search/search is a read sent as a POST.
+        var (client, inner) = Build(policy);
+
+        await client.PostAsync(
+            "umbraco/management/api/v1/search/search",
+            new StringContent("{}"),
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(inner.WasCalled);
+    }
+
+    [Fact]
+    public async Task SendAsync_UmbracoSearchRebuildUnderDryRun_IsNotSent()
+    {
+        var (client, inner) = Build(MutationInterceptPolicy.Preview);
+
+        await client.PutAsync(
+            "umbraco/management/api/v1/search/rebuild?indexAlias=Umb_Content",
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.False(inner.WasCalled);
+    }
 }

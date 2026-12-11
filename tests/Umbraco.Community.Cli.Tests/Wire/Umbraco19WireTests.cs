@@ -5,9 +5,10 @@ using Umbraco.Community.Cli.Client;
 namespace Umbraco.Community.Cli.Tests;
 
 /// <summary>
-/// ADR 0013: the calls whose request differs on Umbraco 19. The Examine and redirect-tracking writes
-/// are refused before anything is sent when <c>server/information</c> reports 19, and go ahead on
-/// 18; user-group writes always carry the fields 19 requires, keeping the server's values.
+/// ADR 0013: the calls whose request differs on Umbraco 19. The redirect-tracking writes are refused
+/// before anything is sent when <c>server/information</c> reports 19, and go ahead on 18; user-group
+/// writes always carry the fields 19 requires, keeping the server's values. The index and searcher
+/// calls are in <see cref="UmbracoSearchWireTests"/> (ADR 0014).
 /// </summary>
 public class Umbraco19WireTests
 {
@@ -35,53 +36,6 @@ public class Umbraco19WireTests
         handler.Recordings.Any(r =>
             !r.Uri.AbsolutePath.EndsWith("/server/information", StringComparison.Ordinal)
         );
-
-    [Fact]
-    public async Task GetIndexersAsync_Umbraco19_IsRefusedWithoutARequest()
-    {
-        var handler = Site("19.0.0+06aa5d9");
-
-        var result = await Wire.Client(handler)
-            .GetIndexersAsync(ct: TestContext.Current.CancellationToken);
-
-        Assert.Equal(
-            (false, FailureCategory.RequestRejected, false),
-            (result.IsSuccess, result.Category, SentMoreThanTheVersionRead(handler))
-        );
-    }
-
-    [Fact]
-    public async Task GetIndexersAsync_Umbraco18_ReadsTheIndexes()
-    {
-        var handler = Site("18.4.0", """{"total":0,"items":[]}""");
-
-        var result = await Wire.Client(handler)
-            .GetIndexersAsync(ct: TestContext.Current.CancellationToken);
-
-        Assert.True(result.IsSuccess, result.ErrorMessage);
-    }
-
-    [Fact]
-    public async Task QuerySearcherAsync_Umbraco19_IsRefusedWithTheSearchMessage()
-    {
-        var handler = Site("19.0.0");
-
-        var result = await Wire.Client(handler)
-            .QuerySearcherAsync("ExternalIndex", "news", ct: TestContext.Current.CancellationToken);
-
-        Assert.Equal(UmbracoManagementClient.ExamineRemovedMessage, result.ErrorMessage);
-    }
-
-    [Fact]
-    public async Task RebuildIndexAsync_Umbraco19_SendsNothing()
-    {
-        var handler = Site("19.0.0");
-
-        await Wire.Client(handler)
-            .RebuildIndexAsync("ExternalIndex", TestContext.Current.CancellationToken);
-
-        Assert.False(SentMoreThanTheVersionRead(handler));
-    }
 
     [Fact]
     public async Task SetRedirectTrackingAsync_Umbraco19_RefusesNamingTheSetting()

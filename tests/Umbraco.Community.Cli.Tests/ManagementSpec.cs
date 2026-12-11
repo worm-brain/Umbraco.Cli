@@ -4,8 +4,9 @@ using Umbraco.Community.Cli.Client;
 namespace Umbraco.Community.Cli.Tests;
 
 /// <summary>
-/// The operations the committed OpenAPI document (<c>spec/management.json</c>) declares, and
-/// whether a concrete request is one of them (#52, #76).
+/// The operations the committed OpenAPI document (<c>spec/management.json</c>) declares, plus the
+/// Umbraco 19 excerpt (<c>spec/management-19-search.json</c>, ADR 0014), and whether a concrete
+/// request is one of them (#52, #76).
 /// <para>
 /// <see cref="RoutingHandler"/> checks every Management API request a client test sends against
 /// this, so the contract is derived from what the client actually puts on the wire rather than
@@ -65,8 +66,8 @@ internal static class ManagementSpec
             && !Declares(request.Method, path)
         )
             throw new WireAssertionException(
-                $"The client sent {request.Method} {path}, which spec/management.json does not "
-                    + "declare: the endpoint drifted, or the client builds the URL wrongly."
+                $"The client sent {request.Method} {path}, which neither spec/management.json nor "
+                    + "spec/management-19-search.json declares: the endpoint drifted, or the client builds the URL wrongly."
             );
     }
 
@@ -86,14 +87,23 @@ internal static class ManagementSpec
     /// <summary>
     /// Loads the spec and flattens its <c>paths</c> into operations, plus a POST to each OAuth
     /// <c>tokenUrl</c> its security schemes name: the token endpoint is declared there rather than
-    /// under <c>paths</c>, and a test that runs a command on client credentials sends to it.
+    /// under <c>paths</c>, and a test that runs a command on client credentials sends to it. The
+    /// paths of the Umbraco 19 excerpt are added: the client calls them only on a 19 site, and the
+    /// 17 spec it is generated from does not have them.
     /// </summary>
     /// <returns>Every (method, template segments) pair the spec declares.</returns>
     private static List<(string, string[])> Load()
     {
-        using var doc = JsonDocument.Parse(File.ReadAllText(FindSpec()));
+        var spec = FindSpec();
+        using var doc = JsonDocument.Parse(File.ReadAllText(spec));
+        using var search19 = JsonDocument.Parse(
+            File.ReadAllText(
+                Path.Combine(Path.GetDirectoryName(spec)!, "management-19-search.json")
+            )
+        );
         var ops = new List<(string, string[])>();
-        foreach (var path in doc.RootElement.GetProperty("paths").EnumerateObject())
+        foreach (var source in new[] { doc, search19 })
+        foreach (var path in source.RootElement.GetProperty("paths").EnumerateObject())
         foreach (var verb in path.Value.EnumerateObject())
             ops.Add((verb.Name.ToUpperInvariant(), path.Name.Trim('/').Split('/')));
         var schemes = doc.RootElement.GetProperty("components").GetProperty("securitySchemes");

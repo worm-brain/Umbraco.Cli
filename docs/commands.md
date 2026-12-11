@@ -1093,17 +1093,32 @@ umbraco relation list --relation-type <id|alias> [--skip <n>] [--take <n>] [--al
 ## `indexer` / `searcher`
 
 ```bash
-umbraco indexer list [--skip <n>] [--take <n>] [--all]             # Examine indexes, with health + document counts
+umbraco indexer list [--skip <n>] [--take <n>] [--all]             # search indexes, with health + document counts
 umbraco indexer get <name>
-umbraco indexer rebuild <name>                             # expensive (POST, --readonly-blocked); not gated - nothing is lost
+umbraco indexer rebuild <name>                             # expensive (--readonly-blocked); not gated - nothing is lost
 
-umbraco searcher list [--skip <n>] [--take <n>] [--all]            # registered multi-searchers; often empty (Umbraco 17)
+umbraco searcher list [--skip <n>] [--take <n>] [--all]            # registered multi-searchers (often empty on 17); the index aliases on 19
 umbraco searcher query <index|searcher> --term <term> [--skip <n>] [--take <n>] [--all]   # e.g. ExternalIndex; an index's searcherName is mapped to the index
 ```
 
-Umbraco 17 and 18 only. Umbraco 19 replaced Examine management with Umbraco Search and removed
-these endpoints, so on 19 every `indexer` and `searcher` command fails with `request_rejected`
-and sends nothing; manage indexes under Settings > Search in the backoffice.
+Umbraco 17 and 18 answer through the Examine endpoints. Umbraco 19 replaced Examine management
+with Umbraco Search, and the same commands answer through it (ADR 0015), with the same output
+keys where 19 has the data:
+
+| | 17 / 18 (Examine) | 19 (Umbraco Search) |
+|---|---|---|
+| index `name` | the Examine index name (`ExternalIndex`) | the index alias (`Umb_Content`) |
+| `indexer` `healthStatus`, `documentCount` | yes | yes (`Healthy`, `Rebuilding`, `Corrupted`, `Empty`, `Unknown`) |
+| `indexer` `healthMessage`, `fieldCount`, `canRebuild`, `searcherName` | yes | left out: 19 does not report them |
+| `indexer` `providerName` | left out | the Umbraco Search provider |
+| `searcher list` | the registered multi-searchers | the index aliases: every index is searched by its alias |
+| `searcher query` result `id` | the Examine id | the item's key (a GUID) |
+| `searcher query` result `score`, `fields` | yes | left out: 19 does not return them |
+| `searcher query` result `name`, `objectType` | left out | the item's name and kind (`Document`, `Media`, ...) |
+
+On 19 `indexer rebuild` sends `PUT search/rebuild` and `searcher query` sends `POST search/search`;
+that POST is a read, so `--readonly` lets it through. The human table of `searcher query` still
+shows `Id` and `Score`; use `-o json` for the name on 19.
 
 ## `imaging` (read-only)
 
