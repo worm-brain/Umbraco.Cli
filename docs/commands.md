@@ -1117,8 +1117,9 @@ keys where 19 has the data:
 | `searcher query` result `name`, `objectType` | left out | the item's name and kind (`Document`, `Media`, ...) |
 
 On 19 `indexer rebuild` sends `PUT search/rebuild` and `searcher query` sends `POST search/search`;
-that POST is a read, so `--readonly` lets it through. The human table of `searcher query` still
-shows `Id` and `Score`; use `-o json` for the name on 19.
+that POST is a read, so `--readonly` lets it through. The human table of `searcher query` shows
+`Id` and `Score` on 17 and 18, as before; on 19 it shows `Id` and `Name`, since the results have no
+score.
 
 ## `imaging` (read-only)
 

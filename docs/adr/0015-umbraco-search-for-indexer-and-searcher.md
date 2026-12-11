@@ -53,8 +53,10 @@ has none of these endpoints.
 
 - Index names differ between majors (`ExternalIndex` on 17/18, `Umb_Content` on 19), so a script
   that names an index needs the name for its major.
-- The human table of `searcher query` still shows `Id` and `Score`, which on 19 means GUIDs and
-  an empty score column; the name is in `-o json`. Changing the columns would change 17/18 output.
+- The human table of `searcher query` picks its columns from the results: `Id` and `Score` for
+  Examine results, as before, and `Id` and `Name` for Umbraco Search results, with `Score` kept
+  only if some result has one. `CommandExecutor` gained a `RunPagedAsync` / `RunListAsync`
+  overload that chooses the columns from the items; structured output is unaffected.
 - Culture and segment filters on `search/search` are not exposed: they are new search features,
   outside today's command surface.
 - Umbraco Search installed as a package on 17/18 is not used: those majors stay on Examine.

@@ -115,6 +115,96 @@ public class CoverageFinaleCommandTests
         Assert.Equal(("ExternalSearcher", "news"), fake.LastSearcherQuery);
     }
 
+    /// <summary>Runs <paramref name="args"/> and returns what it wrote to stdout.</summary>
+    private static async Task<string> RunForOutput(RootCommand root, string args)
+    {
+        var sw = new StringWriter();
+        var orig = Console.Out;
+        Console.SetOut(sw);
+        try
+        {
+            await root.Parse(args).InvokeAsync();
+            return sw.ToString();
+        }
+        finally
+        {
+            Console.SetOut(orig);
+        }
+    }
+
+    [Fact]
+    public async Task SearcherQuery_HumanUmbraco19Results_ShowsNameWithoutScore()
+    {
+        // ADR 0015: Umbraco Search results have a name and no score.
+        var fake = new FakeUmbracoManagementClient();
+        fake.SearchResults.Add(
+            new SearchResultResponse
+            {
+                Id = "a83c8976-dc81-4f85-a2f1-519027863ff6",
+                Name = "Hello News",
+                ObjectType = "Media",
+            }
+        );
+
+        var output = await RunForOutput(
+            BuildRoot(fake),
+            "--host https://x --token t --output human searcher query Umb_Media --term news"
+        );
+
+        Assert.True(
+            output.Contains("Hello News", StringComparison.Ordinal)
+                && !output.Contains("Score", StringComparison.Ordinal),
+            output
+        );
+    }
+
+    [Theory]
+    [InlineData(false, false, "Id,Score")]
+    [InlineData(true, false, "Id,Name")]
+    [InlineData(true, true, "Id,Name,Score")]
+    [InlineData(false, true, "Id,Score")]
+    public void QueryColumns_ResultFields_ChoosesTheColumns(
+        bool withName,
+        bool withScore,
+        string expected
+    )
+    {
+        SearchResultResponse[] results =
+        [
+            new()
+            {
+                Id = "1",
+                Name = withName ? "Home" : null,
+                Score = withScore ? 1.5f : null,
+            },
+        ];
+
+        var columns = SearcherCommand.QueryColumns(results);
+
+        Assert.Equal(expected, string.Join(",", columns.Headers));
+    }
+
+    [Fact]
+    public void QueryColumns_Umbraco17Result_FillsIdAndScoreAsBefore()
+    {
+        var columns = SearcherCommand.QueryColumns([
+            new SearchResultResponse { Id = "1056", Score = 0.035187457f },
+        ]);
+
+        Assert.Equal(
+            ["1056", 0.035f.ToString("0.###", System.Globalization.CultureInfo.CurrentCulture)],
+            columns.Row(new SearchResultResponse { Id = "1056", Score = 0.035187457f })
+        );
+    }
+
+    [Fact]
+    public void QueryColumns_NoResults_KeepsIdAndScore()
+    {
+        var columns = SearcherCommand.QueryColumns([]);
+
+        Assert.Equal(["Id", "Score"], columns.Headers);
+    }
+
     [Fact]
     public async Task ImagingResizeUrls_MapsIdsAndWidth()
     {

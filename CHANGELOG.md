@@ -26,7 +26,8 @@ section as the GitHub Release notes.
   and `rebuild` and `searcher query` take the index alias (`Umb_Content`), and `searcher list`
   lists the aliases. Output keys stay the same where 19 has the data; 19 adds `providerName` on an
   index and `name` and `objectType` on a result, and leaves out `fieldCount`, `canRebuild`,
-  `searcherName`, `score` and `fields`. 17 and 18 are unchanged.
+  `searcherName`, `score` and `fields`; the human table of `searcher query` shows `Id` and `Name`
+  there. 17 and 18 are unchanged.
 - `content diff` no longer reports drift for Umbraco 19's label editors (`Umbraco.Label.Text` and
   the other split label aliases), whose values Umbraco does not take.
 - The tool now starts on a machine that has only a newer .NET runtime (such as .NET 11).

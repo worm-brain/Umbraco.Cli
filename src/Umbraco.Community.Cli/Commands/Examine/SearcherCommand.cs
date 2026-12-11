@@ -90,18 +90,42 @@ public static class SearcherCommand
                             take,
                             c
                         ),
-                    ["Id", "Score"],
-                    r =>
-                        new[]
-                        {
-                            r.Id,
-                            r.Score?.ToString("0.###", CultureInfo.CurrentCulture) ?? "",
-                        },
+                    QueryColumns,
                     parseResult.GetValue(skipOpt),
                     parseResult.GetValue(takeOpt),
                     ct
                 )
         );
         return cmd;
+    }
+
+    /// <summary>
+    /// The human table of a query's results. Examine results (Umbraco 17 and 18) have a score and
+    /// no name, so they keep the <c>Id</c> and <c>Score</c> columns they always had. Umbraco
+    /// Search results (19) have a name and no score (ADR 0015), so a <c>Name</c> column is added
+    /// when any result has one, and <c>Score</c> is dropped when no result has one.
+    /// </summary>
+    /// <param name="results">The results to show.</param>
+    /// <returns>The columns for those results.</returns>
+    internal static TableColumns<SearchResultResponse> QueryColumns(
+        IReadOnlyList<SearchResultResponse> results
+    )
+    {
+        var withName = results.Any(r => r.Name is not null);
+        var withScore = !withName || results.Any(r => r.Score is not null);
+        var headers = new List<string> { "Id" };
+        if (withName)
+            headers.Add("Name");
+        if (withScore)
+            headers.Add("Score");
+        return new TableColumns<SearchResultResponse>([.. headers], r =>
+        {
+            var cells = new List<string> { r.Id };
+            if (withName)
+                cells.Add(r.Name ?? "");
+            if (withScore)
+                cells.Add(r.Score?.ToString("0.###", CultureInfo.CurrentCulture) ?? "");
+            return [.. cells];
+        });
     }
 }
