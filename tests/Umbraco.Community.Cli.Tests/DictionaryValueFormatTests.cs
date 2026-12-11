@@ -120,10 +120,7 @@ public class DictionaryValueFormatTests
     /// <param name="stdout">The envelope.</param>
     /// <returns>The value, or null.</returns>
     private static string? ValueFormat(string stdout) =>
-        JsonDocument
-            .Parse(stdout)
-            .RootElement.GetProperty("meta")
-            .TryGetProperty("valueFormat", out var v)
+        JsonElement.Parse(stdout).GetProperty("meta").TryGetProperty("valueFormat", out var v)
             ? v.GetString()
             : null;
 
@@ -228,7 +225,7 @@ public class DictionaryValueFormatTests
 
         // Assert
         var manifest = Assert.Single(
-            JsonDocument.Parse(stdout).RootElement.GetProperty("data").EnumerateArray()
+            JsonElement.Parse(stdout).GetProperty("data").EnumerateArray()
         );
         Assert.Equal(
             "markdown",

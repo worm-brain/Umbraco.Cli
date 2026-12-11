@@ -287,7 +287,7 @@ public class ContentExampleBodyTests
             Console.SetOut(original);
         }
 
-        var data = JsonDocument.Parse(sw.ToString()).RootElement.GetProperty("data");
+        var data = JsonElement.Parse(sw.ToString()).GetProperty("data");
         Assert.Equal("blogPost", data.GetProperty("contentType").GetProperty("alias").GetString());
     }
 

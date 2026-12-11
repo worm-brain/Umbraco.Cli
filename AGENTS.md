@@ -106,11 +106,14 @@ writes your personal `umbraco` profiles. On Windows type `python` for `python3`.
 
 ### One SDK and target framework
 
-`global.json` pins the SDK band, and every workflow's `setup-dotnet` reads it
-(`global-json-file`), so CI builds with the SDK you build with. The target framework (`net10.0`),
-the shared build settings and the package metadata live in `Directory.Build.props`; every package
-version lives in `Directory.Packages.props` (central package management), so a `PackageReference`
-never carries a version. To move to a new .NET, change `global.json` and `TargetFramework` together.
+`global.json` pins the SDK band (SDK 11), and every workflow's `setup-dotnet` reads it
+(`global-json-file`), so CI builds with the SDK you build with. The same step also installs the
+.NET 10 SDK (`dotnet-version: 10.0.x`): the tool targets `net10.0`, its tests run on the .NET 10
+runtime, and CSharpier does not roll forward. The target framework (`net10.0`), the shared build
+settings and the package metadata live in `Directory.Build.props`; every package version lives in
+`Directory.Packages.props` (central package management), so a `PackageReference` never carries a
+version. The tool sets `RollForward=Major`, so it also starts where only a newer runtime is
+installed (ADR 0013).
 
 ## Architecture
 

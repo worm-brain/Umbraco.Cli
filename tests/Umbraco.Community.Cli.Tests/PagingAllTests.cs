@@ -94,10 +94,7 @@ public class PagingAllTests
         var (exit, stdout, _) = await Run(root, $"{Auth} data-type list --all");
 
         Assert.Equal(0, exit);
-        Assert.Equal(
-            250,
-            JsonDocument.Parse(stdout).RootElement.GetProperty("data").GetArrayLength()
-        );
+        Assert.Equal(250, JsonElement.Parse(stdout).GetProperty("data").GetArrayLength());
     }
 
     [Fact]
@@ -107,7 +104,7 @@ public class PagingAllTests
 
         var (_, stdout, _) = await Run(root, $"{Auth} data-type list --all");
 
-        var meta = JsonDocument.Parse(stdout).RootElement.GetProperty("meta");
+        var meta = JsonElement.Parse(stdout).GetProperty("meta");
         Assert.Equal(
             (250, false),
             (meta.GetProperty("total").GetInt32(), meta.GetProperty("hasMore").GetBoolean())
@@ -123,7 +120,7 @@ public class PagingAllTests
 
         Assert.Equal(
             PagingOptions.DefaultTake,
-            JsonDocument.Parse(stdout).RootElement.GetProperty("data").GetArrayLength()
+            JsonElement.Parse(stdout).GetProperty("data").GetArrayLength()
         );
     }
 
