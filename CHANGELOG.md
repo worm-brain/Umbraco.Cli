@@ -17,6 +17,10 @@ section as the GitHub Release notes.
 
 ### Changed
 
+- `update --json-body` on `document-type`, `media-type`, `member-type`, `data-type` and `template`
+  now accepts a key the item itself returns, so `get | update --json-body -` round-trips on
+  Umbraco 18 and 19 (`allowedInLibrary`) without `--allow-unknown-keys`. Keys neither the schema
+  nor the item has still fail.
 - `user-group create` and `update`, and `schema apply` writing a user group, now work on Umbraco
   19. A new group can edit invariant properties from any variant, as before 19; an update keeps
   the group's own setting and its element and blueprint access instead of resetting them.

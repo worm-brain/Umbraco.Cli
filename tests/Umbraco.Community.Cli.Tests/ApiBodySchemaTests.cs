@@ -178,6 +178,29 @@ public class ApiBodySchemaTests
     }
 
     [Fact]
+    public void FindUnknownKeys_KeyANewerUmbracoReturnsForTheItem_IsAccepted()
+    {
+        // ADR 0014: 18 and 19 return allowedInLibrary, which the 17 spec does not define.
+        var live = JsonNode.Parse("""{ "alias": "page", "allowedInLibrary": false }""")!;
+        var body = JsonNode.Parse("""{ "alias": "page", "allowedInLibrary": true }""")!;
+
+        var unknown = ApiBodySchema.FindUnknownKeys(EntityKind.DocumentType, true, body, live);
+
+        Assert.Empty(unknown);
+    }
+
+    [Fact]
+    public void FindUnknownKeys_KeyNeitherTheSpecNorTheLiveItemHas_IsRejected()
+    {
+        var live = JsonNode.Parse("""{ "alias": "page", "allowedInLibrary": false }""")!;
+        var body = JsonNode.Parse("""{ "allowedInLibrary": true, "allowedInLibraryz": true }""")!;
+
+        var unknown = ApiBodySchema.FindUnknownKeys(EntityKind.DocumentType, true, body, live);
+
+        Assert.Equal(["$.allowedInLibraryz"], unknown);
+    }
+
+    [Fact]
     public void FindUnknownKeys_ReadOnlyKeyNameBelowTheTopLevel_IsRejected()
     {
         var body = JsonNode.Parse("""{ "values": [{ "alias": "a", "isDeletable": true }] }""")!;

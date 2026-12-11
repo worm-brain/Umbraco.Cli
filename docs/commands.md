@@ -678,8 +678,10 @@ A body key the schema does not define fails the command before anything is sent:
 (`$.allowedTemplates[0].template`, `$.allowedTemplatez`). Umbraco would otherwise ignore the key and
 report success. The read-only keys `get` prints (`id`, and `isDeletable`, `aliasCanBeChanged`,
 `canIgnoreStartNodes` or `masterTemplate` where the kind has them) are accepted, so `get` output
-still goes back as it is. Values are not checked; the server rejects a bad one. For an Umbraco
-whose API has keys newer than this CLI's schema, `--allow-unknown-keys` sends the body unchecked.
+still goes back as it is. On `update`, a key the item itself has in `get` is accepted too, so a
+newer Umbraco's keys (18's `allowedInLibrary`) round-trip and are sent on unchanged. Values are not
+checked; the server rejects a bad one. For any other key newer than this CLI's schema,
+`--allow-unknown-keys` sends the body unchecked.
 A key repeated within one object fails with `invalid_argument` too, flag or not.
 
 ## `data-type`
