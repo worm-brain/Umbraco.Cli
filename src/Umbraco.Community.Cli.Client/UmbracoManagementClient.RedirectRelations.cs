@@ -92,13 +92,26 @@ public sealed partial class UmbracoManagementClient
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// Success when the re-read status matches; otherwise an <c>unexpected_response</c> failure
-    /// naming the configuration setting, or the failure of the write or the re-read.
+    /// naming the configuration setting, or the failure of the write or the re-read. On Umbraco
+    /// 19+, which has no endpoint for it, a <c>request_rejected</c> failure naming the setting,
+    /// with nothing sent.
     /// </returns>
     public async Task<UmbracoResponse<Empty>> SetRedirectTrackingAsync(
         bool enabled,
         CancellationToken ct = default
     )
     {
+        // Umbraco 19 removed the endpoint (ADR 0013): only configuration sets tracking there, so say
+        // so up front rather than send a request that can only 404. An unknown version still tries.
+        if (VersionSupport.MajorOf(await GetServerVersionAsync(ct)) >= 19)
+            return UmbracoResponse<Empty>.Failure(
+                0,
+                "Umbraco 19 and later set URL-redirect tracking by configuration only: set "
+                    + $"Umbraco:CMS:WebRouting:DisableRedirectUrlTracking to {(!enabled).ToString().ToLowerInvariant()} "
+                    + "in appsettings and restart the site.",
+                FailureCategory.RequestRejected
+            );
+
         var set = await GuardedApiAsync(ct, async () =>
         {
             await _api.Umbraco.Management.Api.V1.RedirectManagement.Status.PostAsync(

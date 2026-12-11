@@ -33,7 +33,11 @@ public sealed partial class UmbracoManagementClient
             SendRawJsonAsync(
                 Method.POST,
                 $"umbraco/management/api/v1/{SchemaSegment(kind)}",
-                body,
+                // A user group from a 17/18 snapshot lacks the fields Umbraco 19 requires (ADR 0013).
+                kind == EntityKind.UserGroup
+                && body is JsonObject group
+                    ? UserGroupServerFields.Complete((JsonObject)group.DeepClone(), current: null)
+                    : body,
                 ct
             )
         );
@@ -61,6 +65,13 @@ public sealed partial class UmbracoManagementClient
                             ),
                         patch
                     );
+            // A full replace of a user group from a 17/18 body would reset (and on 19 be refused
+            // for lacking) the fields newer majors added, so the live group's values are kept (ADR 0013).
+            if (kind == EntityKind.UserGroup)
+                merged = UserGroupServerFields.Complete(
+                    (JsonObject)merged.DeepClone(),
+                    mode == WriteMode.Replace ? await GetRawJsonAsync(path, ct) as JsonObject : null
+                );
             await SendRawJsonAsync(Method.PUT, path, merged, ct);
             return Empty.Value;
         });

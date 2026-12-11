@@ -37,8 +37,24 @@ public class SchemaRawPathWireTests
             { EntityKind.UserGroup, "user-group" },
         };
 
+    /// <summary>
+    /// The kinds whose body goes out verbatim: all but user groups, which gain the fields newer
+    /// majors require (ADR 0013, see <c>Umbraco19WireTests</c>).
+    /// </summary>
+    public static TheoryData<EntityKind, string> VerbatimKinds
+    {
+        get
+        {
+            var data = new TheoryData<EntityKind, string>();
+            foreach (var row in Kinds)
+                if (row.Data.Item1 != EntityKind.UserGroup)
+                    data.Add(row.Data.Item1, row.Data.Item2);
+            return data;
+        }
+    }
+
     [Theory]
-    [MemberData(nameof(Kinds))]
+    [MemberData(nameof(VerbatimKinds))]
     public async Task MergeSchemaItemAsync_Replace_PutsTheBodyVerbatimWithoutReading(
         EntityKind kind,
         string segment
@@ -61,7 +77,7 @@ public class SchemaRawPathWireTests
     }
 
     [Theory]
-    [MemberData(nameof(Kinds))]
+    [MemberData(nameof(VerbatimKinds))]
     public async Task CreateSchemaRawAsync_PostsTheBodyVerbatimToTheCollection(
         EntityKind kind,
         string segment

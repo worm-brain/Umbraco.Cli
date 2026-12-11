@@ -38,11 +38,20 @@ public static class ContentBodyNormaliser
     /// <summary>
     /// The property editors whose values Umbraco does not take from a create or update (#291).
     /// <c>Umbraco.Label</c> is the core editor for values set by code; its value editor is read
-    /// only, so the Management API saves nothing for it. Other editors are compared as usual: a
-    /// value that differs there is one apply can write.
+    /// only, so the Management API saves nothing for it. Umbraco 19 splits it by value type
+    /// (ADR 0013); the split aliases are read only too. Other editors are compared as usual: a value
+    /// that differs there is one apply can write.
     /// </summary>
     public static readonly IReadOnlySet<string> ReadOnlyEditors = new HashSet<string>(
-        ["Umbraco.Label"],
+        [
+            "Umbraco.Label",
+            "Umbraco.Label.BigInt",
+            "Umbraco.Label.DateTime",
+            "Umbraco.Label.Decimal",
+            "Umbraco.Label.Integer",
+            "Umbraco.Label.Text",
+            "Umbraco.Label.Time",
+        ],
         StringComparer.OrdinalIgnoreCase
     );
 

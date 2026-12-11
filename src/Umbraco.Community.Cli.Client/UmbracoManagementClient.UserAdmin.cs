@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Microsoft.Kiota.Abstractions;
 using Gen = Umbraco.Community.Cli.Client.Generated.Models;
 
@@ -109,7 +110,9 @@ public sealed partial class UmbracoManagementClient
             // Client-generated id (Umbraco 14+ accepts a supplied GUID), because the 201 body is
             // empty and the id is needed for the read-back below.
             var id = request.Id ?? Guid.NewGuid();
-            await _api.Umbraco.Management.Api.V1.UserGroup.PostAsync(
+            // Sent raw so the fields the generated model lacks can be added: Umbraco 19 refuses a
+            // create without hasAccessToInvariantForVariant, and 17/18 ignore it (ADR 0013).
+            var body = UserGroupServerFields.ToJson(
                 new Gen.CreateUserGroupRequestModel
                 {
                     Id = id,
@@ -134,8 +137,13 @@ public sealed partial class UmbracoManagementClient
                             }
                         ),
                     ],
-                },
-                cancellationToken: ct
+                }
+            );
+            await SendRawJsonAsync(
+                Method.POST,
+                "umbraco/management/api/v1/user-group",
+                UserGroupServerFields.Complete(body, current: null),
+                ct
             );
 
             // #354: read what was saved, so server-computed fields (isDeletable,
@@ -181,17 +189,24 @@ public sealed partial class UmbracoManagementClient
         CancellationToken ct = default
     ) => GuardedApiAsync(ct, async () =>
         {
-            var group = _api.Umbraco.Management.Api.V1.UserGroup[id];
+            var path = $"umbraco/management/api/v1/user-group/{id}";
             // The PUT replaces the whole group. Carry the group's current granular permissions
             // through, so an update never silently wipes permissions set in the backoffice:
             // the kinds the CLI does not model always, and the per-document ones unless the
-            // request gives a new set (#111).
-            var current = await group.GetAsync(cancellationToken: ct);
+            // request gives a new set (#111). Read raw, so the fields newer majors added that
+            // the generated model lacks can be carried through as well (ADR 0013).
+            var currentRaw = await GetRawJsonAsync(path, ct) as JsonObject;
+            var current = currentRaw is null
+                ? null
+                : UserGroupServerFields.FromJson(
+                    currentRaw,
+                    Gen.UserGroupResponseModel.CreateFromDiscriminatorValue
+                );
             var permissions = MergePermissions(
                 current?.Permissions ?? [],
                 request.DocumentPermissions
             );
-            await group.PutAsync(
+            var body = UserGroupServerFields.ToJson(
                 new Gen.UpdateUserGroupRequestModel
                 {
                     Alias = request.Alias,
@@ -207,8 +222,13 @@ public sealed partial class UmbracoManagementClient
                     DocumentStartNode = Ref(request.DocumentStartNode),
                     MediaStartNode = Ref(request.MediaStartNode),
                     Permissions = permissions,
-                },
-                cancellationToken: ct
+                }
+            );
+            await SendRawJsonAsync(
+                Method.PUT,
+                path,
+                UserGroupServerFields.Complete(body, currentRaw),
+                ct
             );
             return Empty.Value;
         });

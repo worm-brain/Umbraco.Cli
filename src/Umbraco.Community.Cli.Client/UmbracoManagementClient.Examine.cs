@@ -3,15 +3,22 @@ namespace Umbraco.Community.Cli.Client;
 /// <summary>
 /// Examine resources on <see cref="UmbracoManagementClient"/> (issue #121): indexes (list/get/rebuild)
 /// and searchers (list/query). Index and searcher keys are string names, not GUIDs.
+/// <para>
+/// Umbraco 19 replaced Examine management with Umbraco Search and removed the <c>indexer</c> and
+/// <c>searcher</c> endpoints (ADR 0013), so on 19 and later every call here fails with
+/// <see cref="ExamineRemovedMessage"/> before anything is sent.
+/// </para>
 /// </summary>
 public sealed partial class UmbracoManagementClient
 {
     /// <inheritdoc />
-    public Task<UmbracoResponse<PagedResponse<IndexResponse>>> GetIndexersAsync(
+    public async Task<UmbracoResponse<PagedResponse<IndexResponse>>> GetIndexersAsync(
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
-    ) => GuardedApiAsync(ct, async () =>
+    ) =>
+        ExamineRemoved<PagedResponse<IndexResponse>>(await GetServerVersionAsync(ct))
+        ?? await GuardedApiAsync(ct, async () =>
         {
             var paged = await _api.Umbraco.Management.Api.V1.Indexer.GetAsync(
                 c =>
@@ -29,10 +36,12 @@ public sealed partial class UmbracoManagementClient
         });
 
     /// <inheritdoc />
-    public Task<UmbracoResponse<IndexResponse>> GetIndexerAsync(
+    public async Task<UmbracoResponse<IndexResponse>> GetIndexerAsync(
         string name,
         CancellationToken ct = default
-    ) => GuardedApiAsync(ct, async () =>
+    ) =>
+        ExamineRemoved<IndexResponse>(await GetServerVersionAsync(ct))
+        ?? await GuardedApiAsync(ct, async () =>
         {
             // A 200 with no body is not an indexer (#119).
             var i = await _api
@@ -43,10 +52,12 @@ public sealed partial class UmbracoManagementClient
         });
 
     /// <inheritdoc />
-    public Task<UmbracoResponse<Empty>> RebuildIndexAsync(
+    public async Task<UmbracoResponse<Empty>> RebuildIndexAsync(
         string name,
         CancellationToken ct = default
-    ) => GuardedApiAsync(ct, async () =>
+    ) =>
+        ExamineRemoved<Empty>(await GetServerVersionAsync(ct))
+        ?? await GuardedApiAsync(ct, async () =>
         {
             await _api
                 .Umbraco.Management.Api.V1.Indexer[name]
@@ -55,11 +66,13 @@ public sealed partial class UmbracoManagementClient
         });
 
     /// <inheritdoc />
-    public Task<UmbracoResponse<PagedResponse<SearcherResponse>>> GetSearchersAsync(
+    public async Task<UmbracoResponse<PagedResponse<SearcherResponse>>> GetSearchersAsync(
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
-    ) => GuardedApiAsync(ct, async () =>
+    ) =>
+        ExamineRemoved<PagedResponse<SearcherResponse>>(await GetServerVersionAsync(ct))
+        ?? await GuardedApiAsync(ct, async () =>
         {
             var paged = await _api.Umbraco.Management.Api.V1.Searcher.GetAsync(
                 c =>
@@ -93,6 +106,12 @@ public sealed partial class UmbracoManagementClient
         CancellationToken ct = default
     )
     {
+        if (
+            ExamineRemoved<PagedResponse<SearchResultResponse>>(await GetServerVersionAsync(ct)) is
+            { } removed
+        )
+            return removed;
+
         var result = await QueryAsync(name);
         if (result.StatusCode != 404)
             return result;
@@ -146,6 +165,25 @@ public sealed partial class UmbracoManagementClient
                     .ToList(),
             };
         });
+
+    /// <summary>The failure message for an Examine call on Umbraco 19 or later.</summary>
+    internal const string ExamineRemovedMessage =
+        "Umbraco 19 replaced Examine management with Umbraco Search and removed the indexer and "
+        + "searcher endpoints, so the 'indexer' and 'searcher' commands work on Umbraco 17 and 18 "
+        + "only. On Umbraco 19, manage indexes under Settings > Search in the backoffice.";
+
+    /// <summary>
+    /// The failure for an Examine call when the server's major has no Examine endpoints (19+), so
+    /// nothing is sent; null when the call can go ahead (17, 18, or an unknown version, which
+    /// still tries).
+    /// </summary>
+    /// <typeparam name="T">The call's payload type.</typeparam>
+    /// <param name="serverVersion">The server's version from <c>server/information</c>, or null.</param>
+    /// <returns>The failure, or null.</returns>
+    internal static UmbracoResponse<T>? ExamineRemoved<T>(string? serverVersion) =>
+        VersionSupport.MajorOf(serverVersion) >= 19
+            ? UmbracoResponse<T>.Failure(0, ExamineRemovedMessage, FailureCategory.RequestRejected)
+            : null;
 
     /// <summary>Maps a generated index model to the command-facing DTO.</summary>
     /// <param name="i">The generated model.</param>

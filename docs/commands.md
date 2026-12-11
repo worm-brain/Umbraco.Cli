@@ -189,7 +189,7 @@ umbraco auth profile use <profile>             # make a profile the default
 authentication, resolved identity, instance version, supported version), reports each as
 `pass`/`fail`/`warn`/`skip` with a remediation hint, and exits `1` if any check hard-fails
 (warnings do not fail the run). The supported-version check warns, naming both versions, when the
-instance's Umbraco major is outside the range this build was tested against (currently 17.x-18.x).
+instance's Umbraco major is outside the range this build was tested against (currently 17.x-19.x).
 Last, for each extension command the site's packages declare (`commandTool`, see
 [Declaring CLI support in your package](extensions.md)), it passes when `umbraco-<noun>` is on
 PATH and warns with the `dotnet tool install` line when it isn't.
@@ -390,7 +390,7 @@ caller need not choose), `--example` writes a fresh GUID, so it can be sent as i
 `<...>` placeholders (`<media id>`, `<document id>`) name an item only you know: `content create`
 refuses the body, naming the property, until you replace them or remove the entry.
 
-The table is the one `--example` uses (Umbraco 17.7.0):
+The table is the one `--example` uses (Umbraco 17.7.0; the editors marked 19+ on 19.0.0):
 
 | Editor | `editorAlias` | `value` shape |
 |---|---|---|
@@ -404,6 +404,9 @@ The table is the one `--example` uses (Umbraco 17.7.0):
 | Numeric | `Umbraco.Integer` | `5` |
 | True/false | `Umbraco.TrueFalse` | `true` |
 | Content picker | `Umbraco.ContentPicker` | `"<document id>"` |
+| Single media picker (19+) | `Umbraco.MediaPicker.Single` | `[{"key":"<new guid>","mediaKey":"<media id>","mediaTypeAlias":"Image","crops":[],"focalPoint":null}]` |
+| Single select dropdown (19+) | `Umbraco.DropDown.Single` | `["News"]` |
+| Range slider (19+) | `Umbraco.Slider.Range` | `{"from":10,"to":20}` |
 | Block List | `Umbraco.BlockList` | an object: see [Block List and Block Grid](#block-list-and-block-grid) |
 | Block Grid | `Umbraco.BlockGrid` | an object: see [Block List and Block Grid](#block-list-and-block-grid) |
 
@@ -1075,7 +1078,9 @@ umbraco redirect tracking disable                          # site-wide toggle; n
 
 Both toggles re-read the status afterwards and fail if it did not change. On Umbraco 17 the API
 accepts the request and can leave tracking as it was, because it is set by configuration
-(`Umbraco:CMS:WebRouting:DisableRedirectUrlTracking` in appsettings, then restart).
+(`Umbraco:CMS:WebRouting:DisableRedirectUrlTracking` in appsettings, then restart). Umbraco 19
+removed the endpoint, so there `enable` and `disable` fail with `request_rejected`, naming that
+setting, and send nothing; `status` still works.
 
 ## `relation-type` / `relation` (read-only)
 
@@ -1095,6 +1100,10 @@ umbraco indexer rebuild <name>                             # expensive (POST, --
 umbraco searcher list [--skip <n>] [--take <n>] [--all]            # registered multi-searchers; often empty (Umbraco 17)
 umbraco searcher query <index|searcher> --term <term> [--skip <n>] [--take <n>] [--all]   # e.g. ExternalIndex; an index's searcherName is mapped to the index
 ```
+
+Umbraco 17 and 18 only. Umbraco 19 replaced Examine management with Umbraco Search and removed
+these endpoints, so on 19 every `indexer` and `searcher` command fails with `request_rejected`
+and sends nothing; manage indexes under Settings > Search in the backoffice.
 
 ## `imaging` (read-only)
 
