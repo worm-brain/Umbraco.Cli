@@ -16,10 +16,9 @@ public static class ApiBodySchema
 {
     private static readonly Lazy<JsonObject> Documents = new(() =>
     {
-        using var stream =
-            typeof(ApiBodySchema).Assembly.GetManifestResourceStream(
-                "Umbraco.Community.Cli.Schemas.api-bodies.json"
-            ) ?? throw new InvalidOperationException("The embedded API body schemas are missing.");
+        using var stream = typeof(ApiBodySchema).Assembly.GetManifestResourceStream(
+            "Umbraco.Community.Cli.Schemas.api-bodies.json"
+        ) ?? throw new InvalidOperationException("The embedded API body schemas are missing.");
         return JsonNode.Parse(stream)!.AsObject();
     });
 

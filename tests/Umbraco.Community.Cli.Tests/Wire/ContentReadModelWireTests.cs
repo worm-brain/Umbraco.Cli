@@ -83,9 +83,8 @@ public class ContentReadModelWireTests
         // so a field Umbraco adds fails this test rather than being dropped.
         var data = await GetFullDocumentAsync();
 
-        Assert.All(
-            SpecProperties("DocumentResponseModel"),
-            p => Assert.True(data.ContainsKey(p), p)
+        Assert.All(SpecProperties("DocumentResponseModel"), p =>
+            Assert.True(data.ContainsKey(p), p)
         );
     }
 
@@ -94,9 +93,8 @@ public class ContentReadModelWireTests
     {
         var variant = (await GetFullDocumentAsync())["variants"]![0]!.AsObject();
 
-        Assert.All(
-            SpecProperties("DocumentVariantResponseModel"),
-            p => Assert.True(variant.ContainsKey(p), p)
+        Assert.All(SpecProperties("DocumentVariantResponseModel"), p =>
+            Assert.True(variant.ContainsKey(p), p)
         );
     }
 
@@ -105,9 +103,8 @@ public class ContentReadModelWireTests
     {
         var type = (await GetFullDocumentAsync())["documentType"]!.AsObject();
 
-        Assert.All(
-            SpecProperties("DocumentTypeReferenceResponseModel"),
-            p => Assert.True(type.ContainsKey(p), p)
+        Assert.All(SpecProperties("DocumentTypeReferenceResponseModel"), p =>
+            Assert.True(type.ContainsKey(p), p)
         );
     }
 

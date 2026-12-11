@@ -148,9 +148,8 @@ public class CompletionCommandTests
     {
         var (_, stdout) = await Run("[suggest:11]", "umbraco con");
 
-        Assert.All(
-            stdout.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries),
-            s => Assert.StartsWith("con", s, StringComparison.OrdinalIgnoreCase)
+        Assert.All(stdout.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries), s =>
+            Assert.StartsWith("con", s, StringComparison.OrdinalIgnoreCase)
         );
     }
 

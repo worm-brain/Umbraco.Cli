@@ -59,8 +59,8 @@ public static class CompletionCommand
         {
             // The line to complete is passed as one argument after the directive; an absent
             // position means "at the end of it", as in the built-in action.
-            var line =
-                parseResult.Tokens.LastOrDefault(t => t.Type != TokenType.Directive)?.Value ?? "";
+            var line = parseResult.Tokens.LastOrDefault(t => t.Type != TokenType.Directive)?.Value
+                ?? "";
             var positionValue = parseResult.GetResult(directive)?.Values.SingleOrDefault();
             var position = int.TryParse(positionValue, out var p) ? p : line.Length;
 

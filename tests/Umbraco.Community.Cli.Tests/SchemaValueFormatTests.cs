@@ -283,12 +283,11 @@ public class SchemaValueFormatTests
     /// </summary>
     /// <param name="format">The snapshot's recorded format.</param>
     /// <returns>The snapshot JSON.</returns>
-    private static string OneNewItem(string format) =>
-        $$"""
-            {"schemaVersion":"4","dictionaryValueFormat":"{{format}}","dictionaryItems":[
-              {"id":"0e0c3f4a-0000-4000-8000-000000000442","name":"Blog.Intro","translations":[{"isoCode":"en-US","translation":"**Hi**"}]}
-            ]}
-            """;
+    private static string OneNewItem(string format) => $$"""
+        {"schemaVersion":"4","dictionaryValueFormat":"{{format}}","dictionaryItems":[
+          {"id":"0e0c3f4a-0000-4000-8000-000000000442","name":"Blog.Intro","translations":[{"isoCode":"en-US","translation":"**Hi**"}]}
+        ]}
+        """;
 
     [Fact]
     public async Task SchemaDiff_MarkdownSnapshotAgainstTextSite_WarnsOnStderr()

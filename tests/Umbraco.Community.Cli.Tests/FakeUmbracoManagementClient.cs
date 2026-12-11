@@ -222,8 +222,7 @@ internal sealed class FakeUmbracoManagementClient : IUmbracoManagementClient
         CancellationToken ct = default
     )
     {
-        var document =
-            PublishCulturesHandler?.Invoke(id)
+        var document = PublishCulturesHandler?.Invoke(id)
             ?? UmbracoResponse<IReadOnlyList<string>>.Success([]);
         if (!document.IsSuccess)
             return Task.FromResult(UmbracoResponse<IReadOnlyList<string>?>.FailureFrom(document));

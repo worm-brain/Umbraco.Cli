@@ -109,8 +109,7 @@ public static class CliRunner
         )
             psi.ArgumentList.Add(arg);
 
-        using var process =
-            Process.Start(psi)
+        using var process = Process.Start(psi)
             ?? throw new InvalidOperationException("Failed to start the CLI process.");
 
         // Write any piped body, then close stdin. Closing it makes an unread stdin return

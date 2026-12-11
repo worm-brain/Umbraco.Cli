@@ -1346,9 +1346,8 @@ public class CommandExecutorTests
         Assert.Equal([id1, id2], client.CalledIds);
         var data = JsonDocument.Parse(stdout).RootElement.GetProperty("data");
         Assert.Equal(2, data.GetArrayLength());
-        Assert.All(
-            data.EnumerateArray(),
-            item => Assert.Equal("success", item.GetProperty("status").GetString())
+        Assert.All(data.EnumerateArray(), item =>
+            Assert.Equal("success", item.GetProperty("status").GetString())
         );
     }
 

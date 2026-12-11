@@ -206,9 +206,8 @@ public class DocumentUpdateBodyTests
             []
         );
 
-        Assert.Contains(
-            document["values"]!.AsArray(),
-            v => v!["alias"]!.GetValue<string>() == "sitewideNote"
+        Assert.Contains(document["values"]!.AsArray(), v =>
+            v!["alias"]!.GetValue<string>() == "sitewideNote"
         );
     }
 

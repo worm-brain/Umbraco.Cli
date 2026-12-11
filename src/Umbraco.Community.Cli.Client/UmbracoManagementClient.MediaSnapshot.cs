@@ -13,21 +13,17 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<IReadOnlyList<ContentTreeNode>>> GetMediaSnapshotTreeAsync(
         Guid? root = null,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync<IReadOnlyList<ContentTreeNode>>(
-            ct,
-            async () =>
-            {
-                // With an explicit root, include it as a top-level node (parent null) so the
-                // exported subtree stands alone, as the content snapshot does.
-                if (root is null)
-                    return await WalkMediaSnapshotTreeAsync(parent: null, ct);
+    ) => GuardedApiAsync<IReadOnlyList<ContentTreeNode>>(ct, async () =>
+        {
+            // With an explicit root, include it as a top-level node (parent null) so the
+            // exported subtree stands alone, as the content snapshot does.
+            if (root is null)
+                return await WalkMediaSnapshotTreeAsync(parent: null, ct);
 
-                var nodes = new List<ContentTreeNode> { new(root.Value, Parent: null) };
-                nodes.AddRange(await WalkMediaSnapshotTreeAsync(root, ct));
-                return nodes;
-            }
-        );
+            var nodes = new List<ContentTreeNode> { new(root.Value, Parent: null) };
+            nodes.AddRange(await WalkMediaSnapshotTreeAsync(root, ct));
+            return nodes;
+        });
 
     /// <summary>
     /// Recursively enumerates the media tree beneath <paramref name="parent"/> in pre-order,
@@ -123,27 +119,26 @@ public sealed partial class UmbracoManagementClient
         string src,
         Stream destination,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var request = new RequestInformation
             {
-                var request = new RequestInformation
+                HttpMethod = Method.GET,
+                URI = MediaFileUri(src),
+            };
+            // Disposed so each download releases its connection; an export can make hundreds.
+            await using var stream = await _adapter.SendPrimitiveAsync<Stream>(
+                request,
+                RawErrorMapping,
+                ct
+            )
+                ?? throw new ApiException($"The media file '{src}' was empty.")
                 {
-                    HttpMethod = Method.GET,
-                    URI = MediaFileUri(src),
+                    ResponseStatusCode = 204,
                 };
-                // Disposed so each download releases its connection; an export can make hundreds.
-                await using var stream =
-                    await _adapter.SendPrimitiveAsync<Stream>(request, RawErrorMapping, ct)
-                    ?? throw new ApiException($"The media file '{src}' was empty.")
-                    {
-                        ResponseStatusCode = 204,
-                    };
-                await stream.CopyToAsync(destination, ct);
-                return Empty.Value;
-            }
-        );
+            await stream.CopyToAsync(destination, ct);
+            return Empty.Value;
+        });
 
     /// <summary>
     /// The URI to download a media file from: a host-relative path resolves against the configured

@@ -28,10 +28,8 @@ public sealed class ExportRequestCountTests : IDisposable
         var type = Guid.NewGuid();
         var documents = new FakeTree();
         var roots = documents.AddMany(3, null, i => FakeUmbraco.DocumentItem($"Root {i}", type));
-        var children = documents.AddMany(
-            2,
-            roots[0],
-            i => FakeUmbraco.DocumentItem($"Child {i}", type)
+        var children = documents.AddMany(2, roots[0], i =>
+            FakeUmbraco.DocumentItem($"Child {i}", type)
         );
         documents.AddMany(1, children[0], i => FakeUmbraco.DocumentItem($"Leaf {i}", type));
         var cli = new HttpCli(FakeUmbraco.ContentSite(documents));

@@ -766,9 +766,8 @@ public class UmbracoManagementClientTests
 
         Assert.True(result.IsSuccess);
         // The by-id read is followed by the parent lookup (#290), so it is not the last request.
-        Assert.Contains(
-            handler.Requests,
-            u => u.AbsolutePath.EndsWith($"/dictionary/{id}", StringComparison.Ordinal)
+        Assert.Contains(handler.Requests, u =>
+            u.AbsolutePath.EndsWith($"/dictionary/{id}", StringComparison.Ordinal)
         );
     }
 
@@ -1020,9 +1019,8 @@ public class UmbracoManagementClientTests
 
         Assert.True(result.IsSuccess);
         // The delete was attempted and then verified with a read.
-        Assert.Contains(
-            handler.Requests,
-            u => u.AbsolutePath.EndsWith($"/member/{id}", StringComparison.Ordinal)
+        Assert.Contains(handler.Requests, u =>
+            u.AbsolutePath.EndsWith($"/member/{id}", StringComparison.Ordinal)
         );
     }
 
@@ -1272,9 +1270,8 @@ public class UmbracoManagementClientTests
 
         Assert.True(result.IsSuccess);
         // The by-id read is followed by the parent lookup (#290), so it is not the last request.
-        Assert.Contains(
-            handler.Requests,
-            u => u.AbsolutePath.EndsWith($"/dictionary/{id}", StringComparison.Ordinal)
+        Assert.Contains(handler.Requests, u =>
+            u.AbsolutePath.EndsWith($"/dictionary/{id}", StringComparison.Ordinal)
         );
     }
 
@@ -1581,9 +1578,8 @@ public class UmbracoManagementClientTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(FailureCategory.InvalidArgument, result.Category);
-        Assert.DoesNotContain(
-            handler.Requests,
-            u => u.AbsolutePath.EndsWith("/member", StringComparison.Ordinal)
+        Assert.DoesNotContain(handler.Requests, u =>
+            u.AbsolutePath.EndsWith("/member", StringComparison.Ordinal)
         );
     }
 

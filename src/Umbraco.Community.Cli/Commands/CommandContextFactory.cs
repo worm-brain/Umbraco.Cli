@@ -98,8 +98,7 @@ public sealed class CommandContextFactory
         // --profile or UMBRACO_PROFILE) and the config defines profiles but not that one, abort
         // with a clear error rather than silently resolving to empty credentials — which would
         // also drop a file-based allow-list (#69) when env credentials are present.
-        var requestedProfile =
-            parseResult.GetValue(_globalOptions.Profile)
+        var requestedProfile = parseResult.GetValue(_globalOptions.Profile)
             ?? Environment.GetEnvironmentVariable("UMBRACO_PROFILE");
         if (
             !string.IsNullOrWhiteSpace(requestedProfile)
@@ -190,14 +189,11 @@ public sealed class CommandContextFactory
             // A cached token can be rejected before it expires (#248): drop it and exchange the
             // credentials again, from the HTTP pipeline, for the one request that got the 401.
             var (clientId, clientSecret) = (config.ClientId!, config.ClientSecret!);
-            _tokenRefresh.Reset(
-                bearerToken,
-                c =>
-                {
-                    _authService.Invalidate(host, clientId, clientSecret);
-                    return _authService.GetTokenAsync(host, clientId, clientSecret, ct: c);
-                }
-            );
+            _tokenRefresh.Reset(bearerToken, c =>
+            {
+                _authService.Invalidate(host, clientId, clientSecret);
+                return _authService.GetTokenAsync(host, clientId, clientSecret, ct: c);
+            });
         }
 
         // Set the interception policy for this invocation (after auth, so the OAuth token

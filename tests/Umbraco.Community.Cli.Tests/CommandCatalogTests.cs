@@ -372,9 +372,8 @@ public class CommandCatalogTests
     /// <returns>The node.</returns>
     private static CommandCatalogNode Shipped(string path) =>
         path.Split(' ')
-            .Aggregate(
-                CommandCatalog.Describe(TestCliRoot.Build()),
-                (node, name) => node.Commands.Single(c => c.Name == name)
+            .Aggregate(CommandCatalog.Describe(TestCliRoot.Build()), (node, name) =>
+                node.Commands.Single(c => c.Name == name)
             );
 
     [Fact]

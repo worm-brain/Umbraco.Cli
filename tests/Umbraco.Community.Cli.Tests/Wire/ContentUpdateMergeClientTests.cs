@@ -20,20 +20,19 @@ public class ContentUpdateMergeClientTests
     /// <param name="id">The document id to embed.</param>
     /// <param name="templateId">The template id to embed.</param>
     /// <returns>The JSON body.</returns>
-    private static string ExistingDocument(Guid id, Guid templateId) =>
-        $$"""
-            {
-              "id": "{{id}}",
-              "template": { "id": "{{templateId}}" },
-              "values": [
-                { "alias": "title", "culture": "en-US", "segment": null, "value": "Hello", "editorAlias": "Umbraco.TextBox" },
-                { "alias": "body", "culture": "en-US", "segment": null, "value": "Body text", "editorAlias": "Umbraco.RichText" }
-              ],
-              "variants": [
-                { "culture": "en-US", "segment": null, "name": "Hello" }
-              ]
-            }
-            """;
+    private static string ExistingDocument(Guid id, Guid templateId) => $$"""
+        {
+          "id": "{{id}}",
+          "template": { "id": "{{templateId}}" },
+          "values": [
+            { "alias": "title", "culture": "en-US", "segment": null, "value": "Hello", "editorAlias": "Umbraco.TextBox" },
+            { "alias": "body", "culture": "en-US", "segment": null, "value": "Body text", "editorAlias": "Umbraco.RichText" }
+          ],
+          "variants": [
+            { "culture": "en-US", "segment": null, "name": "Hello" }
+          ]
+        }
+        """;
 
     /// <summary>Routes the document GET to an existing body and accepts any PUT.</summary>
     /// <param name="id">The document id.</param>
@@ -155,11 +154,9 @@ public class ContentUpdateMergeClientTests
         var body = PutBody(handler, id);
         Assert.Equal(3, body["values"]!.AsArray().Count);
         Assert.Equal(2, body["variants"]!.AsArray().Count);
-        Assert.Contains(
-            body["values"]!.AsArray(),
-            v =>
-                v!["alias"]!.GetValue<string>() == "title"
-                && v["culture"]!.GetValue<string>() == "en-US"
+        Assert.Contains(body["values"]!.AsArray(), v =>
+            v!["alias"]!.GetValue<string>() == "title"
+            && v["culture"]!.GetValue<string>() == "en-US"
         );
     }
 

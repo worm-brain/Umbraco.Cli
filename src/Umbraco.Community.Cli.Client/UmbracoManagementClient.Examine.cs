@@ -11,89 +11,72 @@ public sealed partial class UmbracoManagementClient
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.Indexer.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Skip = skip;
-                        c.QueryParameters.Take = take;
-                    },
-                    ct
-                );
-                return new PagedResponse<IndexResponse>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.Indexer.GetAsync(
+                c =>
                 {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = (paged?.Items ?? []).Select(MapIndex).ToList(),
-                };
-            }
-        );
+                    c.QueryParameters.Skip = skip;
+                    c.QueryParameters.Take = take;
+                },
+                ct
+            );
+            return new PagedResponse<IndexResponse>
+            {
+                Total = (int)(paged?.Total ?? 0),
+                Items = (paged?.Items ?? []).Select(MapIndex).ToList(),
+            };
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<IndexResponse>> GetIndexerAsync(
         string name,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // A 200 with no body is not an indexer (#119).
-                var i =
-                    await _api
-                        .Umbraco.Management.Api.V1.Indexer[name]
-                        .GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No indexer found with name '{name}'.");
-                return MapIndex(i);
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // A 200 with no body is not an indexer (#119).
+            var i = await _api
+                .Umbraco.Management.Api.V1.Indexer[name]
+                .GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No indexer found with name '{name}'.");
+            return MapIndex(i);
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> RebuildIndexAsync(
         string name,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.Indexer[name]
-                    .Rebuild.PostAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.Indexer[name]
+                .Rebuild.PostAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<PagedResponse<SearcherResponse>>> GetSearchersAsync(
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.Searcher.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Skip = skip;
-                        c.QueryParameters.Take = take;
-                    },
-                    ct
-                );
-                return new PagedResponse<SearcherResponse>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.Searcher.GetAsync(
+                c =>
                 {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = (paged?.Items ?? [])
-                        .Select(s => new SearcherResponse { Name = s.Name ?? "" })
-                        .ToList(),
-                };
-            }
-        );
+                    c.QueryParameters.Skip = skip;
+                    c.QueryParameters.Take = take;
+                },
+                ct
+            );
+            return new PagedResponse<SearcherResponse>
+            {
+                Total = (int)(paged?.Total ?? 0),
+                Items = (paged?.Items ?? [])
+                    .Select(s => new SearcherResponse { Name = s.Name ?? "" })
+                    .ToList(),
+            };
+        });
 
     /// <inheritdoc />
     /// <remarks>
@@ -131,42 +114,38 @@ public sealed partial class UmbracoManagementClient
         int skip,
         int take,
         CancellationToken ct
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api
+                .Umbraco.Management.Api.V1.Searcher[name]
+                .Query.GetAsync(
+                    c =>
+                    {
+                        c.QueryParameters.Term = term;
+                        c.QueryParameters.Skip = skip;
+                        c.QueryParameters.Take = take;
+                    },
+                    ct
+                );
+            return new PagedResponse<SearchResultResponse>
             {
-                var paged = await _api
-                    .Umbraco.Management.Api.V1.Searcher[name]
-                    .Query.GetAsync(
-                        c =>
-                        {
-                            c.QueryParameters.Term = term;
-                            c.QueryParameters.Skip = skip;
-                            c.QueryParameters.Take = take;
-                        },
-                        ct
-                    );
-                return new PagedResponse<SearchResultResponse>
-                {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = (paged?.Items ?? [])
-                        .Select(r => new SearchResultResponse
-                        {
-                            Id = r.Id ?? "",
-                            Score = r.Score ?? 0f,
-                            Fields = (r.Fields ?? [])
-                                .Select(f => new SearchResultField
-                                {
-                                    Name = f.Name ?? "",
-                                    Values = f.Values ?? [],
-                                })
-                                .ToList(),
-                        })
-                        .ToList(),
-                };
-            }
-        );
+                Total = (int)(paged?.Total ?? 0),
+                Items = (paged?.Items ?? [])
+                    .Select(r => new SearchResultResponse
+                    {
+                        Id = r.Id ?? "",
+                        Score = r.Score ?? 0f,
+                        Fields = (r.Fields ?? [])
+                            .Select(f => new SearchResultField
+                            {
+                                Name = f.Name ?? "",
+                                Values = f.Values ?? [],
+                            })
+                            .ToList(),
+                    })
+                    .ToList(),
+            };
+        });
 
     /// <summary>Maps a generated index model to the command-facing DTO.</summary>
     /// <param name="i">The generated model.</param>

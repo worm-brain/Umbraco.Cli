@@ -183,13 +183,8 @@ public class ContentWriteClientTests
             docTypeId.ToString(),
             handler.BodyForFirst(r => r.Method == HttpMethod.Post && HasPath(r, "/document"))
         );
-        Assert.DoesNotContain(
-            handler.Requests,
-            u =>
-                u.AbsoluteUri.Contains(
-                    "item/document-type/search",
-                    StringComparison.OrdinalIgnoreCase
-                )
+        Assert.DoesNotContain(handler.Requests, u =>
+            u.AbsoluteUri.Contains("item/document-type/search", StringComparison.OrdinalIgnoreCase)
         );
     }
 
@@ -280,9 +275,8 @@ public class ContentWriteClientTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(FailureCategory.InvalidArgument, result.Category);
-        Assert.DoesNotContain(
-            handler.Requests,
-            u => u.AbsolutePath.EndsWith("/document", StringComparison.Ordinal)
+        Assert.DoesNotContain(handler.Requests, u =>
+            u.AbsolutePath.EndsWith("/document", StringComparison.Ordinal)
         );
     }
 
@@ -396,9 +390,8 @@ public class ContentWriteClientTests
 
         Assert.True(result.IsSuccess);
         Assert.True(result.Data!.IsComplete);
-        Assert.Contains(
-            handler.Requests,
-            u => u.AbsoluteUri.Contains("publish-with-descendants/result")
+        Assert.Contains(handler.Requests, u =>
+            u.AbsoluteUri.Contains("publish-with-descendants/result")
         );
     }
 
@@ -476,9 +469,8 @@ public class ContentWriteClientTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal("Renamed", result.Data!.Name);
-        Assert.Contains(
-            handler.Requests,
-            u => u.AbsolutePath.EndsWith($"/document/{id}", StringComparison.Ordinal)
+        Assert.Contains(handler.Requests, u =>
+            u.AbsolutePath.EndsWith($"/document/{id}", StringComparison.Ordinal)
         );
     }
 

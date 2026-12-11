@@ -52,13 +52,12 @@ public static class TemplatesCreateCommand
                     async (client, c) =>
                     {
                         // Prefer --content-file when given; else --content; else empty.
-                        var content =
-                            await FileContentInput.ReadAsync(
-                                parseResult,
-                                contentOpt,
-                                contentFileOpt,
-                                ct
-                            ) ?? "";
+                        var content = await FileContentInput.ReadAsync(
+                            parseResult,
+                            contentOpt,
+                            contentFileOpt,
+                            ct
+                        ) ?? "";
                         return await client.CreateTemplateAsync(
                             new CreateTemplateRequest
                             {

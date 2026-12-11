@@ -18,8 +18,7 @@ internal static class SpecInstance
     /// </summary>
     public static JsonNode? Of(JsonObject schemas, JsonNode schema)
     {
-        var reference =
-            schema["$ref"]?.GetValue<string>()
+        var reference = schema["$ref"]?.GetValue<string>()
             ?? schema["oneOf"]
                 ?.AsArray()
                 .Select(o => o!["$ref"]?.GetValue<string>())

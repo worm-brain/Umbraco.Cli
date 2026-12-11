@@ -36,8 +36,7 @@ public static class ExtensionProcess
         foreach (var (name, value) in environment)
             start.Environment[name] = value;
 
-        using var process =
-            Process.Start(start)
+        using var process = Process.Start(start)
             ?? throw new InvalidOperationException($"{executable} did not start.");
 
         // Ctrl-C reaches the extension as well (it shares the console). Keep this process alive

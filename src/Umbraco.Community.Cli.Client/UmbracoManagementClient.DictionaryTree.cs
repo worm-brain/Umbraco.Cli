@@ -42,21 +42,19 @@ public sealed partial class UmbracoManagementClient
         int maxDepth,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync<IReadOnlyList<TreeItem>>(
-            ct,
-            async () =>
-                await WalkTreeAsync<DictionaryTreeItem>(
-                    parentId,
-                    depth: 1,
-                    ClampDepth(maxDepth),
-                    async (parent, skip, take, c) =>
-                    {
-                        var page = await FetchDictionaryTreeAsync(parent, skip, take, c);
-                        return ((IReadOnlyList<DictionaryTreeItem>)page.Items.ToList(), page.Total);
-                    },
-                    i => (i.Id, i.Name, i.HasChildren),
-                    ct
-                )
+        GuardedApiAsync<IReadOnlyList<TreeItem>>(ct, async () =>
+            await WalkTreeAsync<DictionaryTreeItem>(
+                parentId,
+                depth: 1,
+                ClampDepth(maxDepth),
+                async (parent, skip, take, c) =>
+                {
+                    var page = await FetchDictionaryTreeAsync(parent, skip, take, c);
+                    return ((IReadOnlyList<DictionaryTreeItem>)page.Items.ToList(), page.Total);
+                },
+                i => (i.Id, i.Name, i.HasChildren),
+                ct
+            )
         );
 
     /// <summary>
@@ -123,81 +121,70 @@ public sealed partial class UmbracoManagementClient
         Guid id,
         Guid? targetId,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.Dictionary[id]
-                    .Move.PutAsync(
-                        new Gen.MoveDictionaryRequestModel
-                        {
-                            Target = targetId is { } t
-                                ? new Gen.ReferenceByIdModel { Id = t }
-                                : null,
-                        },
-                        cancellationToken: ct
-                    );
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.Dictionary[id]
+                .Move.PutAsync(
+                    new Gen.MoveDictionaryRequestModel
+                    {
+                        Target = targetId is { } t ? new Gen.ReferenceByIdModel { Id = t } : null,
+                    },
+                    cancellationToken: ct
+                );
+            return Empty.Value;
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<DictionaryItemResponse>> UpdateDictionaryItemAsync(
         Guid id,
         UpdateDictionaryItemRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // #181's lesson: check the codes before sending, because Umbraco accepts the
-                // request and silently discards translations whose language it does not know.
-                await GuardDictionaryIsoCodesAsync(request.Translations, ct);
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // #181's lesson: check the codes before sending, because Umbraco accepts the
+            // request and silently discards translations whose language it does not know.
+            await GuardDictionaryIsoCodesAsync(request.Translations, ct);
 
-                var current =
-                    await _api
-                        .Umbraco.Management.Api.V1.Dictionary[id]
-                        .GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No dictionary item found with id '{id}'.");
+            var current = await _api
+                .Umbraco.Management.Api.V1.Dictionary[id]
+                .GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No dictionary item found with id '{id}'.");
 
-                // The PUT replaces, so merge by ISO code: naming one language must not clear the
-                // rest (#179's shape, one noun over).
-                var merged = MergeByKey.Upsert(
-                    (current.Translations ?? []).Select(t => new Gen.DictionaryItemTranslationModel
+            // The PUT replaces, so merge by ISO code: naming one language must not clear the
+            // rest (#179's shape, one noun over).
+            var merged = MergeByKey.Upsert(
+                (current.Translations ?? []).Select(t => new Gen.DictionaryItemTranslationModel
+                {
+                    IsoCode = t.IsoCode,
+                    Translation = t.Translation,
+                }),
+                request.Translations.Select(t => new Gen.DictionaryItemTranslationModel
+                {
+                    IsoCode = t.IsoCode,
+                    Translation = t.Translation,
+                }),
+                t => t.IsoCode ?? "",
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            await _api
+                .Umbraco.Management.Api.V1.Dictionary[id]
+                .PutAsync(
+                    new Gen.UpdateDictionaryItemRequestModel
                     {
-                        IsoCode = t.IsoCode,
-                        Translation = t.Translation,
-                    }),
-                    request.Translations.Select(t => new Gen.DictionaryItemTranslationModel
-                    {
-                        IsoCode = t.IsoCode,
-                        Translation = t.Translation,
-                    }),
-                    t => t.IsoCode ?? "",
-                    StringComparer.OrdinalIgnoreCase
+                        Name = request.Name ?? current.Name ?? "",
+                        Translations = merged,
+                    },
+                    cancellationToken: ct
                 );
 
-                await _api
-                    .Umbraco.Management.Api.V1.Dictionary[id]
-                    .PutAsync(
-                        new Gen.UpdateDictionaryItemRequestModel
-                        {
-                            Name = request.Name ?? current.Name ?? "",
-                            Translations = merged,
-                        },
-                        cancellationToken: ct
-                    );
-
-                // Report what the instance kept, not what was asked for (#181).
-                var stored = await ReadDictionaryItemAsync(id, ct);
-                return stored.IsSuccess && stored.Data is { } item
-                    ? item
-                    : new DictionaryItemResponse { Id = id, Name = request.Name ?? "" };
-            }
-        );
+            // Report what the instance kept, not what was asked for (#181).
+            var stored = await ReadDictionaryItemAsync(id, ct);
+            return stored.IsSuccess && stored.Data is { } item
+                ? item
+                : new DictionaryItemResponse { Id = id, Name = request.Name ?? "" };
+        });
 
     /// <summary>
     /// Reads a dictionary item by id: for <c>get</c>, and for the read-back after a create or
@@ -211,26 +198,21 @@ public sealed partial class UmbracoManagementClient
     private Task<UmbracoResponse<DictionaryItemResponse>> ReadDictionaryItemAsync(
         Guid id,
         CancellationToken ct
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // A 200 with no body is not a dictionary item (#119). The post-write callers
+            // already fall back on a failed read, so this only changes what get reports.
+            var d = await _api
+                .Umbraco.Management.Api.V1.Dictionary[id]
+                .GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No dictionary item found with id '{id}'.");
+            var item = MapDictionaryItem(d);
+            return item with
             {
-                // A 200 with no body is not a dictionary item (#119). The post-write callers
-                // already fall back on a failed read, so this only changes what get reports.
-                var d =
-                    await _api
-                        .Umbraco.Management.Api.V1.Dictionary[id]
-                        .GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No dictionary item found with id '{id}'.");
-                var item = MapDictionaryItem(d);
-                return item with
-                {
-                    Id = item.Id == Guid.Empty ? id : item.Id,
-                    Parent = await DictionaryParentAsync(id, ct),
-                };
-            }
-        );
+                Id = item.Id == Guid.Empty ? id : item.Id,
+                Parent = await DictionaryParentAsync(id, ct),
+            };
+        });
 
     /// <summary>
     /// Rejects translations whose ISO code is not a language on this instance (#181).

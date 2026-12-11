@@ -25,11 +25,8 @@ public static class ServerCommand
         );
         cmd.Add(
             DiagnosticsVerb
-                .Object(
-                    executor,
-                    "status",
-                    "Show the server's runtime status.",
-                    (c, ct) => c.GetServerStatusAsync(ct)
+                .Object(executor, "status", "Show the server's runtime status.", (c, ct) =>
+                    c.GetServerStatusAsync(ct)
                 )
                 .WithExamples("umbraco server status", "umbraco server status --output json")
         );

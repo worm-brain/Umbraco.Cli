@@ -263,12 +263,11 @@ public static class DocumentBlueprintCommand
                         if (body.HasBody(parseResult))
                         {
                             var json = await body.ReadAsync(parseResult, c);
-                            request =
-                                JsonBodyModel.Deserialize<CreateDocumentBlueprintRequest>(
-                                    json,
-                                    body.UnknownKeysAllowed(parseResult),
-                                    "the document blueprint create schema"
-                                ) ?? throw new InvalidInputException("Invalid JSON body.");
+                            request = JsonBodyModel.Deserialize<CreateDocumentBlueprintRequest>(
+                                json,
+                                body.UnknownKeysAllowed(parseResult),
+                                "the document blueprint create schema"
+                            ) ?? throw new InvalidInputException("Invalid JSON body.");
                         }
                         else
                         {
@@ -340,9 +339,8 @@ public static class DocumentBlueprintCommand
                 "Replace the blueprint's values and variants with the ones given, instead of merging.",
         };
         // Replacing drops whatever is not given, which the CLI cannot restore (docs/conventions.md 5.2).
-        cmd.DestructiveWith(
-            replaceOpt,
-            _ => "Replace this blueprint's values and variants, clearing anything not given?"
+        cmd.DestructiveWith(replaceOpt, _ =>
+            "Replace this blueprint's values and variants, clearing anything not given?"
         );
         cmd.Add(idArg);
         cmd.Add(nameOpt);
@@ -381,12 +379,11 @@ public static class DocumentBlueprintCommand
                         if (body.HasBody(parseResult))
                         {
                             var json = await body.ReadAsync(parseResult, c);
-                            request =
-                                JsonBodyModel.Deserialize<UpdateDocumentBlueprintRequest>(
-                                    json,
-                                    body.UnknownKeysAllowed(parseResult),
-                                    "the document blueprint update schema"
-                                ) ?? throw new InvalidInputException("Invalid JSON body.");
+                            request = JsonBodyModel.Deserialize<UpdateDocumentBlueprintRequest>(
+                                json,
+                                body.UnknownKeysAllowed(parseResult),
+                                "the document blueprint update schema"
+                            ) ?? throw new InvalidInputException("Invalid JSON body.");
                         }
                         else
                         {

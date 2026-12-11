@@ -98,8 +98,8 @@ public sealed class ContentSnapshot
     /// <exception cref="JsonException">The text is not valid JSON, is not a snapshot, or is an unsupported version.</exception>
     public static ContentSnapshot FromJson(string json)
     {
-        var root =
-            JsonNode.Parse(json) ?? throw new JsonException("The snapshot is empty or null.");
+        var root = JsonNode.Parse(json)
+            ?? throw new JsonException("The snapshot is empty or null.");
 
         // Unwrap a CLI success envelope ({status, data:{...}, meta}) so a snapshot piped directly
         // from `content export` (which emits the envelope on stdout) still loads.

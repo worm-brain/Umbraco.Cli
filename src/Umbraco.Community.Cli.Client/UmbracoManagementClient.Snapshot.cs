@@ -37,45 +37,40 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<IReadOnlyList<Guid>>> GetDocumentTypeIdsAsync(
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync<IReadOnlyList<Guid>>(
-            ct,
-            async () => await WalkTreeAsync(FetchDocumentTypeTree, parent: null, ct)
+        GuardedApiAsync<IReadOnlyList<Guid>>(ct, async () =>
+            await WalkTreeAsync(FetchDocumentTypeTree, parent: null, ct)
         );
 
     /// <inheritdoc />
     public Task<UmbracoResponse<IReadOnlyList<Guid>>> GetDataTypeIdsAsync(
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync<IReadOnlyList<Guid>>(
-            ct,
-            async () => await WalkTreeAsync(FetchDataTypeTree, parent: null, ct)
+        GuardedApiAsync<IReadOnlyList<Guid>>(ct, async () =>
+            await WalkTreeAsync(FetchDataTypeTree, parent: null, ct)
         );
 
     /// <inheritdoc />
     public Task<UmbracoResponse<IReadOnlyList<Guid>>> GetTemplateIdsAsync(
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync<IReadOnlyList<Guid>>(
-            ct,
-            async () => await WalkTreeAsync(FetchTemplateTree, parent: null, ct)
+        GuardedApiAsync<IReadOnlyList<Guid>>(ct, async () =>
+            await WalkTreeAsync(FetchTemplateTree, parent: null, ct)
         );
 
     /// <inheritdoc />
     public Task<UmbracoResponse<IReadOnlyList<Guid>>> GetMediaTypeIdsAsync(
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync<IReadOnlyList<Guid>>(
-            ct,
-            async () => await WalkTreeAsync(FetchMediaTypeTree, parent: null, ct)
+        GuardedApiAsync<IReadOnlyList<Guid>>(ct, async () =>
+            await WalkTreeAsync(FetchMediaTypeTree, parent: null, ct)
         );
 
     /// <inheritdoc />
     public Task<UmbracoResponse<IReadOnlyList<Guid>>> GetMemberTypeIdsAsync(
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync<IReadOnlyList<Guid>>(
-            ct,
-            async () => await WalkTreeAsync(FetchMemberTypeTree, parent: null, ct)
+        GuardedApiAsync<IReadOnlyList<Guid>>(ct, async () =>
+            await WalkTreeAsync(FetchMemberTypeTree, parent: null, ct)
         );
 
     /// <summary>
@@ -429,21 +424,17 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<IReadOnlyList<ContentTreeNode>>> GetDocumentTreeAsync(
         Guid? root = null,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync<IReadOnlyList<ContentTreeNode>>(
-            ct,
-            async () =>
-            {
-                // With an explicit root, include the root itself as a portable top-level node
-                // (parent null) so the exported subtree stands alone; then walk its descendants.
-                if (root is null)
-                    return await WalkDocumentTreeAsync(parent: null, ct);
+    ) => GuardedApiAsync<IReadOnlyList<ContentTreeNode>>(ct, async () =>
+        {
+            // With an explicit root, include the root itself as a portable top-level node
+            // (parent null) so the exported subtree stands alone; then walk its descendants.
+            if (root is null)
+                return await WalkDocumentTreeAsync(parent: null, ct);
 
-                var nodes = new List<ContentTreeNode> { new(root.Value, Parent: null) };
-                nodes.AddRange(await WalkDocumentTreeAsync(root, ct));
-                return nodes;
-            }
-        );
+            var nodes = new List<ContentTreeNode> { new(root.Value, Parent: null) };
+            nodes.AddRange(await WalkDocumentTreeAsync(root, ct));
+            return nodes;
+        });
 
     /// <summary>
     /// Recursively enumerates the document tree beneath <paramref name="parent"/> in pre-order,
@@ -509,9 +500,8 @@ public sealed partial class UmbracoManagementClient
         JsonNode body,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            () => SendRawJsonAsync(Method.POST, "umbraco/management/api/v1/document", body, ct)
+        GuardedApiAsync(ct, () =>
+            SendRawJsonAsync(Method.POST, "umbraco/management/api/v1/document", body, ct)
         );
 
     /// <inheritdoc />
@@ -520,8 +510,7 @@ public sealed partial class UmbracoManagementClient
         JsonNode body,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            () => SendRawJsonAsync(Method.PUT, $"umbraco/management/api/v1/document/{id}", body, ct)
+        GuardedApiAsync(ct, () =>
+            SendRawJsonAsync(Method.PUT, $"umbraco/management/api/v1/document/{id}", body, ct)
         );
 }

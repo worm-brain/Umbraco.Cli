@@ -17,24 +17,20 @@ public sealed partial class UmbracoManagementClient
         UpdateMediaRequest request,
         WriteMode mode = WriteMode.Merge,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var path = $"umbraco/management/api/v1/media/{id}";
-                var media =
-                    await GetRawJsonAsync(path, ct) as JsonObject
-                    ?? throw new ApiException("The media body was not a JSON object.");
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var path = $"umbraco/management/api/v1/media/{id}";
+            var media =
+                await GetRawJsonAsync(path, ct) as JsonObject
+                ?? throw new ApiException("The media body was not a JSON object.");
 
-                // Media values and variants have the document shape, so the content merge applies.
-                DocumentUpdateBody.Merge(media, request.Values, request.Variants, mode);
-                await SendRawJsonAsync(Method.PUT, path, media, ct);
+            // Media values and variants have the document shape, so the content merge applies.
+            DocumentUpdateBody.Merge(media, request.Values, request.Variants, mode);
+            await SendRawJsonAsync(Method.PUT, path, media, ct);
 
-                var hydrated = await GetMediaByIdAsync(id, ct);
-                return hydrated.IsSuccess && hydrated.Data is { } data
-                    ? data
-                    : new MediaItemResponse { Id = id };
-            }
-        );
+            var hydrated = await GetMediaByIdAsync(id, ct);
+            return hydrated.IsSuccess && hydrated.Data is { } data
+                ? data
+                : new MediaItemResponse { Id = id };
+        });
 }

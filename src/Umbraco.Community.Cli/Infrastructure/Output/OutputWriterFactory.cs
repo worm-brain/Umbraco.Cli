@@ -23,8 +23,8 @@ public static class OutputWriterFactory
     )
     {
         // csv is only ever explicit; the TTY default remains json (piped) / human (terminal).
-        var format =
-            requested ?? (Console.IsOutputRedirected ? OutputFormat.Json : OutputFormat.Human);
+        var format = requested
+            ?? (Console.IsOutputRedirected ? OutputFormat.Json : OutputFormat.Human);
         IOutputWriter writer = format switch
         {
             OutputFormat.Json => new JsonOutputWriter(fields),

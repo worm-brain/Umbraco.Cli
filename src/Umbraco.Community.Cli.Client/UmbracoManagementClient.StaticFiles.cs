@@ -66,27 +66,23 @@ public sealed partial class UmbracoManagementClient
         StaticFileKind kind,
         CreateStaticFileRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var ops = StaticFileOpsMap[kind];
+            var normalised = request with { ParentPath = NormaliseFolder(request.ParentPath) };
+            await ops.Create(normalised, ct);
+            try
             {
-                var ops = StaticFileOpsMap[kind];
-                var normalised = request with { ParentPath = NormaliseFolder(request.ParentPath) };
-                await ops.Create(normalised, ct);
-                try
-                {
-                    // An empty read (no body) maps to a blank path: treat it as a failed read.
-                    if (await ops.Get(CreatedPath(normalised), ct) is { Path.Length: > 0 } saved)
-                        return saved;
-                }
-                catch (ApiException)
-                {
-                    // Fall through: the file exists, only the read-back failed.
-                }
-                return Echo(normalised);
+                // An empty read (no body) maps to a blank path: treat it as a failed read.
+                if (await ops.Get(CreatedPath(normalised), ct) is { Path.Length: > 0 } saved)
+                    return saved;
             }
-        );
+            catch (ApiException)
+            {
+                // Fall through: the file exists, only the read-back failed.
+            }
+            return Echo(normalised);
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> UpdateStaticFileAsync(

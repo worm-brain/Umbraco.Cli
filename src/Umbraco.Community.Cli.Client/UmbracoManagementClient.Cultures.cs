@@ -83,29 +83,25 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<Empty>> PrefetchPublishCulturesAsync(
         IReadOnlyCollection<Guid> ids,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // item/document takes many ids and carries each variant's culture; it is in every
+            // Umbraco 17.x (unlike the type batch reads, #418), so it needs no fallback. The
+            // chunk size keeps the query string under IIS's limit, as for the type batches.
+            foreach (var chunk in ids.Distinct().Chunk(TypeBatchSize))
             {
-                // item/document takes many ids and carries each variant's culture; it is in every
-                // Umbraco 17.x (unlike the type batch reads, #418), so it needs no fallback. The
-                // chunk size keeps the query string under IIS's limit, as for the type batches.
-                foreach (var chunk in ids.Distinct().Chunk(TypeBatchSize))
-                {
-                    var items = await _api.Umbraco.Management.Api.V1.Item.Document.GetAsync(
-                        q => q.QueryParameters.Id = [.. chunk.Select(id => (Guid?)id)],
-                        ct
-                    );
-                    foreach (var item in items ?? [])
-                        if (item.Id is { } id)
-                            _prefetchedCultures[id] = NamedCultures(
-                                (item.Variants ?? []).Select(v => v.Culture)
-                            );
-                }
-                return Empty.Value;
+                var items = await _api.Umbraco.Management.Api.V1.Item.Document.GetAsync(
+                    q => q.QueryParameters.Id = [.. chunk.Select(id => (Guid?)id)],
+                    ct
+                );
+                foreach (var item in items ?? [])
+                    if (item.Id is { } id)
+                        _prefetchedCultures[id] = NamedCultures(
+                            (item.Variants ?? []).Select(v => v.Culture)
+                        );
             }
-        );
+            return Empty.Value;
+        });
 
     /// <summary>
     /// Reads a document's variants, for the culture resolvers that need each culture's state as
@@ -125,8 +121,9 @@ public sealed partial class UmbracoManagementClient
         // A 200 with no body is not a document (#119). Reading it as invariant would let a
         // publish or unpublish go ahead with a null culture for a document that was never read,
         // so it fails as the 404 it is. An invariant document says so with a null-culture variant.
-        var document =
-            await _api.Umbraco.Management.Api.V1.Document[id].GetAsync(cancellationToken: ct)
+        var document = await _api
+            .Umbraco.Management.Api.V1.Document[id]
+            .GetAsync(cancellationToken: ct)
             ?? throw NotFound($"No content item found with id '{id}'.");
         return document.Variants ?? [];
     }

@@ -53,26 +53,22 @@ public sealed partial class UmbracoManagementClient
         EntityKind kind,
         IReadOnlyList<Guid> ids,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync<IReadOnlyList<JsonNode>>(
-            ct,
-            async () =>
+    ) => GuardedApiAsync<IReadOnlyList<JsonNode>>(ct, async () =>
+        {
+            var found = await ReadSchemaBodiesAsync(kind, ids, ct);
+            var bodies = new List<JsonNode>(ids.Count);
+            foreach (var id in ids)
             {
-                var found = await ReadSchemaBodiesAsync(kind, ids, ct);
-                var bodies = new List<JsonNode>(ids.Count);
-                foreach (var id in ids)
-                {
-                    // An item the batch left out is read on its own, so it fails (a 404) exactly
-                    // as the by-id read did before, and the export stops rather than drop it.
-                    bodies.Add(
-                        found.TryGetValue(id, out var body)
-                            ? body
-                            : await GetRawJsonAsync($"{ApiRoot}/{SchemaSegment(kind)}/{id}", ct)
-                    );
-                }
-                return bodies;
+                // An item the batch left out is read on its own, so it fails (a 404) exactly
+                // as the by-id read did before, and the export stops rather than drop it.
+                bodies.Add(
+                    found.TryGetValue(id, out var body)
+                        ? body
+                        : await GetRawJsonAsync($"{ApiRoot}/{SchemaSegment(kind)}/{id}", ct)
+                );
             }
-        );
+            return bodies;
+        });
 
     /// <summary>Whether Umbraco has a <c>/{kind}/batch</c> read for the kind.</summary>
     /// <param name="kind">The schema kind.</param>

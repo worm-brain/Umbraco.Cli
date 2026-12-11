@@ -69,243 +69,207 @@ public sealed partial class UmbracoManagementClient
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.UserGroup.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Skip = skip;
-                        c.QueryParameters.Take = take;
-                    },
-                    ct
-                );
-                return new PagedResponse<UserGroupResponse>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.UserGroup.GetAsync(
+                c =>
                 {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = (paged?.Items ?? []).Select(MapUserGroup).ToList(),
-                };
-            }
-        );
+                    c.QueryParameters.Skip = skip;
+                    c.QueryParameters.Take = take;
+                },
+                ct
+            );
+            return new PagedResponse<UserGroupResponse>
+            {
+                Total = (int)(paged?.Total ?? 0),
+                Items = (paged?.Items ?? []).Select(MapUserGroup).ToList(),
+            };
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<UserGroupResponse>> GetUserGroupByIdAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // A 200 with no body is not a user group (#119).
-                var g =
-                    await _api
-                        .Umbraco.Management.Api.V1.UserGroup[id]
-                        .GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No user group found with id '{id}'.");
-                return MapUserGroup(g);
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // A 200 with no body is not a user group (#119).
+            var g = await _api
+                .Umbraco.Management.Api.V1.UserGroup[id]
+                .GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No user group found with id '{id}'.");
+            return MapUserGroup(g);
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<UserGroupResponse>> CreateUserGroupAsync(
         CreateUserGroupRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // Client-generated id (Umbraco 14+ accepts a supplied GUID), because the 201 body is
-                // empty and the id is needed for the read-back below.
-                var id = request.Id ?? Guid.NewGuid();
-                await _api.Umbraco.Management.Api.V1.UserGroup.PostAsync(
-                    new Gen.CreateUserGroupRequestModel
-                    {
-                        Id = id,
-                        Alias = request.Alias,
-                        Name = request.Name,
-                        Icon = request.Icon,
-                        Description = request.Description,
-                        Sections = request.Sections.ToList(),
-                        Languages = request.Languages.ToList(),
-                        FallbackPermissions = request.FallbackPermissions.ToList(),
-                        HasAccessToAllLanguages = request.HasAccessToAllLanguages,
-                        DocumentRootAccess = request.DocumentRootAccess,
-                        MediaRootAccess = request.MediaRootAccess,
-                        DocumentStartNode = Ref(request.DocumentStartNode),
-                        MediaStartNode = Ref(request.MediaStartNode),
-                        Permissions =
-                        [
-                            .. request.DocumentPermissions.Select(
-                                p => new Gen.CreateUserGroupRequestModel.CreateUserGroupRequestModel_permissions
-                                {
-                                    DocumentPermissionPresentationModel = ToWire(p),
-                                }
-                            ),
-                        ],
-                    },
-                    cancellationToken: ct
-                );
-
-                // #354: read what was saved, so server-computed fields (isDeletable,
-                // aliasCanBeChanged, a normalised description) match `user-group get`.
-                try
-                {
-                    if (
-                        await _api
-                            .Umbraco.Management.Api.V1.UserGroup[id]
-                            .GetAsync(cancellationToken: ct) is
-                        { } saved
-                    )
-                        return MapUserGroup(saved);
-                }
-                catch (ApiException)
-                {
-                    // Fall through: the group exists, only the read-back failed.
-                }
-
-                return new UserGroupResponse
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // Client-generated id (Umbraco 14+ accepts a supplied GUID), because the 201 body is
+            // empty and the id is needed for the read-back below.
+            var id = request.Id ?? Guid.NewGuid();
+            await _api.Umbraco.Management.Api.V1.UserGroup.PostAsync(
+                new Gen.CreateUserGroupRequestModel
                 {
                     Id = id,
                     Alias = request.Alias,
                     Name = request.Name,
                     Icon = request.Icon,
                     Description = request.Description,
-                    Sections = request.Sections,
-                    Languages = request.Languages,
-                    FallbackPermissions = request.FallbackPermissions,
+                    Sections = request.Sections.ToList(),
+                    Languages = request.Languages.ToList(),
+                    FallbackPermissions = request.FallbackPermissions.ToList(),
                     HasAccessToAllLanguages = request.HasAccessToAllLanguages,
                     DocumentRootAccess = request.DocumentRootAccess,
                     MediaRootAccess = request.MediaRootAccess,
-                    DocumentStartNode = request.DocumentStartNode,
-                    MediaStartNode = request.MediaStartNode,
-                    DocumentPermissions = request.DocumentPermissions,
-                };
+                    DocumentStartNode = Ref(request.DocumentStartNode),
+                    MediaStartNode = Ref(request.MediaStartNode),
+                    Permissions =
+                    [
+                        .. request.DocumentPermissions.Select(
+                            p => new Gen.CreateUserGroupRequestModel.CreateUserGroupRequestModel_permissions
+                            {
+                                DocumentPermissionPresentationModel = ToWire(p),
+                            }
+                        ),
+                    ],
+                },
+                cancellationToken: ct
+            );
+
+            // #354: read what was saved, so server-computed fields (isDeletable,
+            // aliasCanBeChanged, a normalised description) match `user-group get`.
+            try
+            {
+                if (
+                    await _api
+                        .Umbraco.Management.Api.V1.UserGroup[id]
+                        .GetAsync(cancellationToken: ct) is
+                    { } saved
+                )
+                    return MapUserGroup(saved);
             }
-        );
+            catch (ApiException)
+            {
+                // Fall through: the group exists, only the read-back failed.
+            }
+
+            return new UserGroupResponse
+            {
+                Id = id,
+                Alias = request.Alias,
+                Name = request.Name,
+                Icon = request.Icon,
+                Description = request.Description,
+                Sections = request.Sections,
+                Languages = request.Languages,
+                FallbackPermissions = request.FallbackPermissions,
+                HasAccessToAllLanguages = request.HasAccessToAllLanguages,
+                DocumentRootAccess = request.DocumentRootAccess,
+                MediaRootAccess = request.MediaRootAccess,
+                DocumentStartNode = request.DocumentStartNode,
+                MediaStartNode = request.MediaStartNode,
+                DocumentPermissions = request.DocumentPermissions,
+            };
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> UpdateUserGroupAsync(
         Guid id,
         UpdateUserGroupRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var group = _api.Umbraco.Management.Api.V1.UserGroup[id];
-                // The PUT replaces the whole group. Carry the group's current granular permissions
-                // through, so an update never silently wipes permissions set in the backoffice:
-                // the kinds the CLI does not model always, and the per-document ones unless the
-                // request gives a new set (#111).
-                var current = await group.GetAsync(cancellationToken: ct);
-                var permissions = MergePermissions(
-                    current?.Permissions ?? [],
-                    request.DocumentPermissions
-                );
-                await group.PutAsync(
-                    new Gen.UpdateUserGroupRequestModel
-                    {
-                        Alias = request.Alias,
-                        Name = request.Name,
-                        Icon = request.Icon,
-                        Description = request.Description,
-                        Sections = request.Sections.ToList(),
-                        Languages = request.Languages.ToList(),
-                        FallbackPermissions = request.FallbackPermissions.ToList(),
-                        HasAccessToAllLanguages = request.HasAccessToAllLanguages,
-                        DocumentRootAccess = request.DocumentRootAccess,
-                        MediaRootAccess = request.MediaRootAccess,
-                        DocumentStartNode = Ref(request.DocumentStartNode),
-                        MediaStartNode = Ref(request.MediaStartNode),
-                        Permissions = permissions,
-                    },
-                    cancellationToken: ct
-                );
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var group = _api.Umbraco.Management.Api.V1.UserGroup[id];
+            // The PUT replaces the whole group. Carry the group's current granular permissions
+            // through, so an update never silently wipes permissions set in the backoffice:
+            // the kinds the CLI does not model always, and the per-document ones unless the
+            // request gives a new set (#111).
+            var current = await group.GetAsync(cancellationToken: ct);
+            var permissions = MergePermissions(
+                current?.Permissions ?? [],
+                request.DocumentPermissions
+            );
+            await group.PutAsync(
+                new Gen.UpdateUserGroupRequestModel
+                {
+                    Alias = request.Alias,
+                    Name = request.Name,
+                    Icon = request.Icon,
+                    Description = request.Description,
+                    Sections = request.Sections.ToList(),
+                    Languages = request.Languages.ToList(),
+                    FallbackPermissions = request.FallbackPermissions.ToList(),
+                    HasAccessToAllLanguages = request.HasAccessToAllLanguages,
+                    DocumentRootAccess = request.DocumentRootAccess,
+                    MediaRootAccess = request.MediaRootAccess,
+                    DocumentStartNode = Ref(request.DocumentStartNode),
+                    MediaStartNode = Ref(request.MediaStartNode),
+                    Permissions = permissions,
+                },
+                cancellationToken: ct
+            );
+            return Empty.Value;
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> DeleteUserGroupAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.UserGroup[id]
-                    .DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api.Umbraco.Management.Api.V1.UserGroup[id].DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> DeleteUserGroupsAsync(
         IReadOnlyList<Guid> ids,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api.Umbraco.Management.Api.V1.UserGroup.DeleteAsync(
-                    new Gen.DeleteUserGroupsRequestModel
-                    {
-                        UserGroupIds = ids.Select(i => new Gen.ReferenceByIdModel { Id = i })
-                            .ToList(),
-                    },
-                    cancellationToken: ct
-                );
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api.Umbraco.Management.Api.V1.UserGroup.DeleteAsync(
+                new Gen.DeleteUserGroupsRequestModel
+                {
+                    UserGroupIds = ids.Select(i => new Gen.ReferenceByIdModel { Id = i }).ToList(),
+                },
+                cancellationToken: ct
+            );
+            return Empty.Value;
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> AddUsersToGroupAsync(
         Guid id,
         IReadOnlyList<Guid> userIds,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.UserGroup[id]
-                    .Users.PostAsync(
-                        userIds.Select(u => new Gen.ReferenceByIdModel { Id = u }).ToList(),
-                        cancellationToken: ct
-                    );
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.UserGroup[id]
+                .Users.PostAsync(
+                    userIds.Select(u => new Gen.ReferenceByIdModel { Id = u }).ToList(),
+                    cancellationToken: ct
+                );
+            return Empty.Value;
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> RemoveUsersFromGroupAsync(
         Guid id,
         IReadOnlyList<Guid> userIds,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.UserGroup[id]
-                    .Users.DeleteAsync(
-                        userIds.Select(u => new Gen.ReferenceByIdModel { Id = u }).ToList(),
-                        cancellationToken: ct
-                    );
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.UserGroup[id]
+                .Users.DeleteAsync(
+                    userIds.Select(u => new Gen.ReferenceByIdModel { Id = u }).ToList(),
+                    cancellationToken: ct
+                );
+            return Empty.Value;
+        });
 
     /// <summary>
     /// The permissions an update sends: every current permission that is not a per-document one,
@@ -411,57 +375,45 @@ public sealed partial class UmbracoManagementClient
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.UserData.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Skip = skip;
-                        c.QueryParameters.Take = take;
-                        if (!string.IsNullOrEmpty(group))
-                            c.QueryParameters.Groups = [group];
-                        if (!string.IsNullOrEmpty(identifier))
-                            c.QueryParameters.Identifiers = [identifier];
-                    },
-                    ct
-                );
-                return new PagedResponse<UserDataResponse>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.UserData.GetAsync(
+                c =>
                 {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = (paged?.Items ?? [])
-                        .Select(d =>
-                            MapUserData(d.Key ?? Guid.Empty, d.Group, d.Identifier, d.Value)
-                        )
-                        .ToList(),
-                };
-            }
-        );
+                    c.QueryParameters.Skip = skip;
+                    c.QueryParameters.Take = take;
+                    if (!string.IsNullOrEmpty(group))
+                        c.QueryParameters.Groups = [group];
+                    if (!string.IsNullOrEmpty(identifier))
+                        c.QueryParameters.Identifiers = [identifier];
+                },
+                ct
+            );
+            return new PagedResponse<UserDataResponse>
+            {
+                Total = (int)(paged?.Total ?? 0),
+                Items = (paged?.Items ?? [])
+                    .Select(d => MapUserData(d.Key ?? Guid.Empty, d.Group, d.Identifier, d.Value))
+                    .ToList(),
+            };
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<UserDataResponse>> GetUserDataByIdAsync(
         Guid id,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            () =>
-                UserDataByKeyAsync(
-                    id,
-                    async () =>
-                    {
-                        // A 200 with no body is not an entry either (#119).
-                        var d =
-                            await _api
-                                .Umbraco.Management.Api.V1.UserData[id]
-                                .GetAsync(cancellationToken: ct) ?? throw UserDataNotFound(id);
-                        // The item body carries group/identifier/value but not the key; echo the
-                        // requested id.
-                        return MapUserData(id, d.Group, d.Identifier, d.Value);
-                    }
-                )
+        GuardedApiAsync(ct, () =>
+            UserDataByKeyAsync(id, async () =>
+            {
+                // A 200 with no body is not an entry either (#119).
+                var d = await _api
+                    .Umbraco.Management.Api.V1.UserData[id]
+                    .GetAsync(cancellationToken: ct) ?? throw UserDataNotFound(id);
+                // The item body carries group/identifier/value but not the key; echo the
+                // requested id.
+                return MapUserData(id, d.Group, d.Identifier, d.Value);
+            })
         );
 
     /// <summary>
@@ -474,71 +426,62 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<UserDataResponse>> CreateUserDataAsync(
         CreateUserDataRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // Client-generated key, because the 201 body is empty and the key is needed for the
+            // read-back below.
+            var key = request.Key ?? Guid.NewGuid();
+            await _api.Umbraco.Management.Api.V1.UserData.PostAsync(
+                new Gen.CreateUserDataRequestModel
+                {
+                    Key = key,
+                    Group = request.Group,
+                    Identifier = request.Identifier,
+                    Value = request.Value,
+                },
+                cancellationToken: ct
+            );
+
+            // #391: read what was saved, so the result is the entry as `user-data get` shows
+            // it (as #354 did for user groups). The item body has no key; use the one sent.
+            try
             {
-                // Client-generated key, because the 201 body is empty and the key is needed for the
-                // read-back below.
-                var key = request.Key ?? Guid.NewGuid();
-                await _api.Umbraco.Management.Api.V1.UserData.PostAsync(
-                    new Gen.CreateUserDataRequestModel
-                    {
-                        Key = key,
-                        Group = request.Group,
-                        Identifier = request.Identifier,
-                        Value = request.Value,
-                    },
-                    cancellationToken: ct
-                );
-
-                // #391: read what was saved, so the result is the entry as `user-data get` shows
-                // it (as #354 did for user groups). The item body has no key; use the one sent.
-                try
-                {
-                    if (
-                        await _api
-                            .Umbraco.Management.Api.V1.UserData[key]
-                            .GetAsync(cancellationToken: ct) is
-                        { } saved
-                    )
-                        return MapUserData(key, saved.Group, saved.Identifier, saved.Value);
-                }
-                catch (ApiException)
-                {
-                    // Fall through: the entry exists, only the read-back failed.
-                }
-
-                return MapUserData(key, request.Group, request.Identifier, request.Value);
+                if (
+                    await _api
+                        .Umbraco.Management.Api.V1.UserData[key]
+                        .GetAsync(cancellationToken: ct) is
+                    { } saved
+                )
+                    return MapUserData(key, saved.Group, saved.Identifier, saved.Value);
             }
-        );
+            catch (ApiException)
+            {
+                // Fall through: the entry exists, only the read-back failed.
+            }
+
+            return MapUserData(key, request.Group, request.Identifier, request.Value);
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> UpdateUserDataAsync(
         UpdateUserDataRequest request,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            () =>
-                UserDataByKeyAsync(
-                    request.Key,
-                    async () =>
+        GuardedApiAsync(ct, () =>
+            UserDataByKeyAsync(request.Key, async () =>
+            {
+                await _api.Umbraco.Management.Api.V1.UserData.PutAsync(
+                    new Gen.UpdateUserDataRequestModel
                     {
-                        await _api.Umbraco.Management.Api.V1.UserData.PutAsync(
-                            new Gen.UpdateUserDataRequestModel
-                            {
-                                Key = request.Key,
-                                Group = request.Group,
-                                Identifier = request.Identifier,
-                                Value = request.Value,
-                            },
-                            cancellationToken: ct
-                        );
-                        return Empty.Value;
-                    }
-                )
+                        Key = request.Key,
+                        Group = request.Group,
+                        Identifier = request.Identifier,
+                        Value = request.Value,
+                    },
+                    cancellationToken: ct
+                );
+                return Empty.Value;
+            })
         );
 
     /// <inheritdoc />
@@ -546,19 +489,14 @@ public sealed partial class UmbracoManagementClient
         Guid id,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            () =>
-                UserDataByKeyAsync(
-                    id,
-                    async () =>
-                    {
-                        await _api
-                            .Umbraco.Management.Api.V1.UserData[id]
-                            .DeleteAsync(cancellationToken: ct);
-                        return Empty.Value;
-                    }
-                )
+        GuardedApiAsync(ct, () =>
+            UserDataByKeyAsync(id, async () =>
+            {
+                await _api
+                    .Umbraco.Management.Api.V1.UserData[id]
+                    .DeleteAsync(cancellationToken: ct);
+                return Empty.Value;
+            })
         );
 
     /// <summary>

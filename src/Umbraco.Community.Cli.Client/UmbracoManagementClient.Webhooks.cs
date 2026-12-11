@@ -19,13 +19,11 @@ public sealed partial class UmbracoManagementClient
         Guid id,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-                MapWebhook(
-                    await _api.Umbraco.Management.Api.V1.Webhook[id].GetAsync(cancellationToken: ct)
-                        ?? throw NotFound($"No webhook with id {id}.")
-                )
+        GuardedApiAsync(ct, async () =>
+            MapWebhook(
+                await _api.Umbraco.Management.Api.V1.Webhook[id].GetAsync(cancellationToken: ct)
+                    ?? throw NotFound($"No webhook with id {id}.")
+            )
         );
 
     /// <summary>
@@ -45,28 +43,24 @@ public sealed partial class UmbracoManagementClient
         Guid id,
         UpdateWebhookRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                if (request.Events is { } events)
-                    await GuardWebhookEventsAsync(events, ct);
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            if (request.Events is { } events)
+                await GuardWebhookEventsAsync(events, ct);
 
-                var item = _api.Umbraco.Management.Api.V1.Webhook[id];
-                var current = MapWebhook(
-                    await item.GetAsync(cancellationToken: ct)
-                        ?? throw NotFound($"No webhook with id {id}.")
-                );
+            var item = _api.Umbraco.Management.Api.V1.Webhook[id];
+            var current = MapWebhook(
+                await item.GetAsync(cancellationToken: ct)
+                    ?? throw NotFound($"No webhook with id {id}.")
+            );
 
-                await item.PutAsync(MergeWebhook(current, request), cancellationToken: ct);
+            await item.PutAsync(MergeWebhook(current, request), cancellationToken: ct);
 
-                return MapWebhook(
-                    await item.GetAsync(cancellationToken: ct)
-                        ?? throw NotFound($"No webhook with id {id}.")
-                );
-            }
-        );
+            return MapWebhook(
+                await item.GetAsync(cancellationToken: ct)
+                    ?? throw NotFound($"No webhook with id {id}.")
+            );
+        });
 
     /// <summary>
     /// The <c>PUT</c> body for an update: each given value over the current one. Events are sent
@@ -103,8 +97,7 @@ public sealed partial class UmbracoManagementClient
             Description = request.Description ?? current.Description,
             Url = request.Url ?? current.Url,
             Enabled = request.Enabled ?? current.Enabled,
-            Events =
-                request.Events?.ToList()
+            Events = request.Events?.ToList()
                 ?? (current.Events ?? [])
                     .Select(e => e.Alias)
                     .Where(a => !string.IsNullOrEmpty(a))
@@ -138,39 +131,35 @@ public sealed partial class UmbracoManagementClient
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // The two endpoints share a response model but not a query-parameter type, so
-                // each is configured on its own.
-                var paged = webhookId is { } id
-                    ? await _api
-                        .Umbraco.Management.Api.V1.Webhook[id]
-                        .Logs.GetAsync(
-                            c =>
-                            {
-                                c.QueryParameters.Skip = skip;
-                                c.QueryParameters.Take = take;
-                            },
-                            ct
-                        )
-                    : await _api.Umbraco.Management.Api.V1.Webhook.Logs.GetAsync(
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // The two endpoints share a response model but not a query-parameter type, so
+            // each is configured on its own.
+            var paged = webhookId is { } id
+                ? await _api
+                    .Umbraco.Management.Api.V1.Webhook[id]
+                    .Logs.GetAsync(
                         c =>
                         {
                             c.QueryParameters.Skip = skip;
                             c.QueryParameters.Take = take;
                         },
                         ct
-                    );
-                return new PagedResponse<WebhookLog>
-                {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = (paged?.Items ?? []).Select(MapWebhookLog).ToList(),
-                };
-            }
-        );
+                    )
+                : await _api.Umbraco.Management.Api.V1.Webhook.Logs.GetAsync(
+                    c =>
+                    {
+                        c.QueryParameters.Skip = skip;
+                        c.QueryParameters.Take = take;
+                    },
+                    ct
+                );
+            return new PagedResponse<WebhookLog>
+            {
+                Total = (int)(paged?.Total ?? 0),
+                Items = (paged?.Items ?? []).Select(MapWebhookLog).ToList(),
+            };
+        });
 
     /// <summary>Maps a generated log entry onto <see cref="WebhookLog"/>.</summary>
     /// <param name="log">The generated model.</param>
@@ -222,20 +211,16 @@ public sealed partial class UmbracoManagementClient
         IEnumerable<string> references,
         IReadOnlyCollection<string>? events = null,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync<IReadOnlyList<Guid>>(
-            ct,
-            async () =>
-            {
-                var resolved = new List<(Guid Id, string? Kind)>();
-                foreach (var reference in references)
-                    resolved.Add(await WebhookTypeAsync(reference, ct));
+    ) => GuardedApiAsync<IReadOnlyList<Guid>>(ct, async () =>
+        {
+            var resolved = new List<(Guid Id, string? Kind)>();
+            foreach (var reference in references)
+                resolved.Add(await WebhookTypeAsync(reference, ct));
 
-                if (resolved.Count > 0 && events is { Count: > 0 })
-                    await GuardWebhookTypeKindsAsync(resolved, events, ct);
-                return resolved.Select(r => r.Id).ToList();
-            }
-        );
+            if (resolved.Count > 0 && events is { Count: > 0 })
+                await GuardWebhookTypeKindsAsync(resolved, events, ct);
+            return resolved.Select(r => r.Id).ToList();
+        });
 
     /// <summary>
     /// The webhook event type (<c>eventType</c> in <c>GET webhook/events</c>) whose items each type
@@ -360,7 +345,9 @@ public sealed partial class UmbracoManagementClient
     /// <exception cref="ApiException">No match (404) or an ambiguous name (409).</exception>
     private async Task<Guid> FindWebhookIdAsync(string reference, CancellationToken ct)
     {
-        _webhookCandidates ??= await ReadAllPagesAsync(async (skip, take) => (
+        _webhookCandidates ??= await ReadAllPagesAsync(
+            async (skip, take) =>
+                (
                     await _api.Umbraco.Management.Api.V1.Webhook.GetAsync(
                         c =>
                         {
@@ -369,7 +356,12 @@ public sealed partial class UmbracoManagementClient
                         },
                         ct
                     )
-                )?.Items?.Where(w => w.Id is not null).Select(w => new ReferenceCandidate(w.Id!.Value, null, w.Name)).ToList() ?? []);
+                )
+                    ?.Items?.Where(w => w.Id is not null)
+                    .Select(w => new ReferenceCandidate(w.Id!.Value, null, w.Name))
+                    .ToList()
+                ?? []
+        );
         return ReferenceMatch.Pick(EntityKind.Webhook, reference, _webhookCandidates);
     }
 }
