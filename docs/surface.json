@@ -6752,6 +6752,14 @@
               "hasDefault": false
             },
             {
+              "name": "--has-access-to-invariant-for-variant",
+              "aliases": [],
+              "description": "Umbraco 19+: let the group edit invariant properties from a non-default language variant. A new group gets true unless this is given; refused on Umbraco 17 and 18.",
+              "type": "flag",
+              "required": false,
+              "hasDefault": false
+            },
+            {
               "name": "--document-start-node",
               "aliases": [],
               "description": "Content node id the group's content tree starts at (instead of the root).",
@@ -6882,6 +6890,14 @@
               "name": "--media-root-access",
               "aliases": [],
               "description": "Set the media start node to the tree root.",
+              "type": "flag",
+              "required": false,
+              "hasDefault": false
+            },
+            {
+              "name": "--has-access-to-invariant-for-variant",
+              "aliases": [],
+              "description": "Umbraco 19+: let the group edit invariant properties from a non-default language variant. A new group gets true unless this is given; refused on Umbraco 17 and 18.",
               "type": "flag",
               "required": false,
               "hasDefault": false
@@ -8582,13 +8598,13 @@
     },
     {
       "name": "indexer",
-      "description": "List, inspect, and rebuild Examine indexes (Umbraco 17 and 18).\n\nExamples:\n  umbraco indexer list\n  umbraco indexer rebuild ExternalIndex --yes",
+      "description": "List, inspect, and rebuild search indexes.\n\nUmbraco 17 and 18 list their Examine indexes; Umbraco 19 lists its Umbraco Search indexes, named by index alias (e.g. Umb_Content), without fieldCount, canRebuild or searcherName.\n\nExamples:\n  umbraco indexer list\n  umbraco indexer rebuild ExternalIndex --yes",
       "arguments": [],
       "options": [],
       "commands": [
         {
           "name": "list",
-          "description": "List the Examine indexes.\n\nExamples:\n  umbraco indexer list\n  umbraco indexer list --output json",
+          "description": "List the search indexes.\n\nExamples:\n  umbraco indexer list\n  umbraco indexer list --output json",
           "arguments": [],
           "options": [
             {
@@ -8634,7 +8650,7 @@
           "arguments": [
             {
               "name": "name",
-              "description": "Index name.",
+              "description": "Index name (the index alias on Umbraco 19).",
               "type": "string",
               "required": true,
               "hasDefault": false
@@ -8655,7 +8671,7 @@
           "arguments": [
             {
               "name": "name",
-              "description": "Index name.",
+              "description": "Index name (the index alias on Umbraco 19).",
               "type": "string",
               "required": true,
               "hasDefault": false
@@ -8681,13 +8697,13 @@
     },
     {
       "name": "searcher",
-      "description": "List Examine searchers and query them (Umbraco 17 and 18).\n\nExamples:\n  umbraco searcher query ExternalIndex --term news",
+      "description": "List searchers and query them.\n\nUmbraco 17 and 18 query their Examine searchers; on Umbraco 19 every Umbraco Search index is queried by its alias, and a result carries the item's name and objectType instead of a score and fields.\n\nExamples:\n  umbraco searcher query ExternalIndex --term news",
       "arguments": [],
       "options": [],
       "commands": [
         {
           "name": "list",
-          "description": "List the registered Examine multi-searchers.\n\nThis is often empty (it is on Umbraco 17): every index can still be queried by its name - see 'umbraco indexer list'.\n\nExamples:\n  umbraco searcher list",
+          "description": "List the registered searchers.\n\nOn Umbraco 17 and 18 these are the Examine multi-searchers, a list that is often empty (it is on Umbraco 17): every index can still be queried by its name - see 'umbraco indexer list'. On Umbraco 19 they are the index aliases.\n\nExamples:\n  umbraco searcher list",
           "arguments": [],
           "options": [
             {
@@ -8728,7 +8744,7 @@
         },
         {
           "name": "query",
-          "description": "Query a searcher, or an index, for a term.\n\nGive an index name from 'umbraco indexer list' (e.g. ExternalIndex), or its searcherName (ExternalSearcher), which is mapped to the index when Umbraco does not register it as a searcher.\n\nExamples:\n  umbraco searcher query ExternalIndex --term Docker\n  umbraco searcher query ExternalSearcher --term news --take 10",
+          "description": "Query a searcher, or an index, for a term.\n\nGive an index name from 'umbraco indexer list' (e.g. ExternalIndex), or its searcherName (ExternalSearcher), which is mapped to the index when Umbraco does not register it as a searcher. On Umbraco 19 give the index alias (e.g. Umb_Content).\n\nExamples:\n  umbraco searcher query ExternalIndex --term Docker\n  umbraco searcher query ExternalSearcher --term news --take 10",
           "arguments": [
             {
               "name": "name",

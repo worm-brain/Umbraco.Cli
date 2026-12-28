@@ -52,3 +52,6 @@ Umbraco 18 already added user-group fields the client does not model (`elementRo
   have them.
 - On 18 and 19, `get | update --json-body` on the schema nouns fails on keys newer than the 17
   spec (`allowedInLibrary`) unless `--allow-unknown-keys` is given, as ADR 0011 section 3 foresaw.
+
+> **Amended (ADR 0015):** the `indexer` and `searcher` commands are no longer refused on 19: they
+> run on Umbraco Search. Decision 3 still holds for `redirect tracking enable|disable`.

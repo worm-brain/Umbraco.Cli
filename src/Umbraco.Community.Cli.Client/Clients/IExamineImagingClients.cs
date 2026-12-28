@@ -1,9 +1,13 @@
 namespace Umbraco.Community.Cli.Client;
 
-/// <summary>Examine index and searcher access (issue #121): list/inspect indexes, rebuild, and query searchers.</summary>
+/// <summary>
+/// Search index and searcher access (issue #121): list/inspect indexes, rebuild, and query
+/// searchers. Umbraco 17 and 18 answer through the Examine endpoints; Umbraco 19 through Umbraco
+/// Search, chosen by the version <c>server/information</c> reports (ADR 0014).
+/// </summary>
 public interface IExamineClient
 {
-    /// <summary>Lists the Examine indexes.</summary>
+    /// <summary>Lists the search indexes.</summary>
     /// <param name="skip">Number of items to skip (paging).</param>
     /// <param name="take">Maximum number of items to return.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -15,7 +19,7 @@ public interface IExamineClient
     );
 
     /// <summary>Gets a single index by name.</summary>
-    /// <param name="name">The index name.</param>
+    /// <param name="name">The index name (the index alias on Umbraco 19).</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The index.</returns>
     Task<UmbracoResponse<IndexResponse>> GetIndexerAsync(
@@ -24,12 +28,15 @@ public interface IExamineClient
     );
 
     /// <summary>Rebuilds an index by name (an expensive server-side action).</summary>
-    /// <param name="name">The index name.</param>
+    /// <param name="name">The index name (the index alias on Umbraco 19).</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>An empty success response, or a mapped failure.</returns>
     Task<UmbracoResponse<Empty>> RebuildIndexAsync(string name, CancellationToken ct = default);
 
-    /// <summary>Lists the Examine searchers.</summary>
+    /// <summary>
+    /// Lists the searchers: the registered Examine searchers on 17 and 18; on 19, where every
+    /// index is searched by its alias, the index aliases.
+    /// </summary>
     /// <param name="skip">Number of items to skip (paging).</param>
     /// <param name="take">Maximum number of items to return.</param>
     /// <param name="ct">Cancellation token.</param>
@@ -41,7 +48,7 @@ public interface IExamineClient
     );
 
     /// <summary>Queries a searcher for a term.</summary>
-    /// <param name="name">The searcher name.</param>
+    /// <param name="name">The searcher or index name (the index alias on Umbraco 19).</param>
     /// <param name="term">The query term.</param>
     /// <param name="skip">Number of items to skip (paging).</param>
     /// <param name="take">Maximum number of items to return.</param>

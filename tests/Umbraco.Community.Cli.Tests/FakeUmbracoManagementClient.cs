@@ -3016,6 +3016,9 @@ internal sealed class FakeUmbracoManagementClient : IUmbracoManagementClient
     /// <summary>Searchers the list method returns (seeded by a test).</summary>
     public List<SearcherResponse> Searchers { get; } = [];
 
+    /// <summary>The results a searcher query returns (seeded by a test).</summary>
+    public List<SearchResultResponse> SearchResults { get; } = [];
+
     /// <summary>The (searcher, term) of the last query.</summary>
     public (string Name, string Term)? LastSearcherQuery { get; private set; }
 
@@ -3074,7 +3077,11 @@ internal sealed class FakeUmbracoManagementClient : IUmbracoManagementClient
         LastSearcherQuery = (name, term);
         return Task.FromResult(
             UmbracoResponse<PagedResponse<SearchResultResponse>>.Success(
-                new PagedResponse<SearchResultResponse> { Total = 0, Items = [] }
+                new PagedResponse<SearchResultResponse>
+                {
+                    Total = SearchResults.Count,
+                    Items = SearchResults.Skip(skip).Take(take).ToList(),
+                }
             )
         );
     }

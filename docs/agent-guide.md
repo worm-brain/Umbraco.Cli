@@ -472,8 +472,9 @@ body). Both `update` and `create` return the resulting item.
 A key the body's schema doesn't define, at any depth, fails with `invalid_argument` before
 anything is sent, and the message lists each one's JSON path (`$.allowedTemplates[0].template`).
 Fix the key or the nesting against `--schema`; don't retry the same body. The read-only keys `get`
-prints (`id`, `isDeletable` and the like) are accepted, so edited `get` output goes back as it is.
-Only if the site runs a newer Umbraco whose API has a key the CLI's schema lacks, pass
+prints (`id`, `isDeletable` and the like) are accepted, so edited `get` output goes back as it is;
+on `update` so is any key the item itself returns, such as Umbraco 18's `allowedInLibrary`. Only if
+you must send a key the CLI's schema lacks and the item does not return, pass
 `--allow-unknown-keys` to send the body unchecked.
 
 A blueprint's scaffold is a valid content body:

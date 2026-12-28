@@ -14,6 +14,11 @@ section as the GitHub Release notes.
   supported.
 - `content create --example` knows Umbraco 19's single-value editors (`Umbraco.MediaPicker.Single`,
   `Umbraco.DropDown.Single`, `Umbraco.Slider.Range`).
+- `user-group get` and `list` show the access fields Umbraco 18 and 19 added
+  (`hasAccessToInvariantForVariant`, `elementRootAccess`, `elementStartNode`,
+  `documentBlueprintRootAccess`, `documentBlueprintStartNode`) when the server returns them.
+- `user-group create` and `update` take `--has-access-to-invariant-for-variant` to set Umbraco 19's
+  per-group invariant editing; on Umbraco 17 and 18 it is refused with `request_rejected`.
 - Schema and content snapshots record the Umbraco version they were exported from
   (`umbracoVersion`). `schema diff` and `content diff` warn when it is another major than the
   target's, and `schema apply` and `content apply` refuse such a snapshot unless
@@ -21,12 +26,21 @@ section as the GitHub Release notes.
 
 ### Changed
 
+- `update --json-body` on `document-type`, `media-type`, `member-type`, `data-type` and `template`
+  now accepts a key the item itself returns, so `get | update --json-body -` round-trips on
+  Umbraco 18 and 19 (`allowedInLibrary`) without `--allow-unknown-keys`. Keys neither the schema
+  nor the item has still fail.
 - `user-group create` and `update`, and `schema apply` writing a user group, now work on Umbraco
   19. A new group can edit invariant properties from any variant, as before 19; an update keeps
   the group's own setting and its element and blueprint access instead of resetting them.
-- On Umbraco 19, `redirect tracking enable|disable` and the `indexer` and `searcher` commands fail
-  with `request_rejected` and say what to do instead, rather than a 404: Umbraco 19 removed those
-  endpoints.
+- On Umbraco 19, `redirect tracking enable|disable` fails with `request_rejected` and says what to
+  do instead, rather than a 404: Umbraco 19 removed that endpoint.
+- On Umbraco 19, the `indexer` and `searcher` commands run on Umbraco Search: `indexer list`, `get`
+  and `rebuild` and `searcher query` take the index alias (`Umb_Content`), and `searcher list`
+  lists the aliases. Output keys stay the same where 19 has the data; 19 adds `providerName` on an
+  index and `name` and `objectType` on a result, and leaves out `fieldCount`, `canRebuild`,
+  `searcherName`, `score` and `fields`; the human table of `searcher query` shows `Id` and `Name`
+  there. 17 and 18 are unchanged.
 - `content diff` no longer reports drift for Umbraco 19's label editors (`Umbraco.Label.Text` and
   the other split label aliases), whose values Umbraco does not take.
 - The tool now starts on a machine that has only a newer .NET runtime (such as .NET 11).

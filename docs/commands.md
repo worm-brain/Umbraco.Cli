@@ -678,8 +678,10 @@ A body key the schema does not define fails the command before anything is sent:
 (`$.allowedTemplates[0].template`, `$.allowedTemplatez`). Umbraco would otherwise ignore the key and
 report success. The read-only keys `get` prints (`id`, and `isDeletable`, `aliasCanBeChanged`,
 `canIgnoreStartNodes` or `masterTemplate` where the kind has them) are accepted, so `get` output
-still goes back as it is. Values are not checked; the server rejects a bad one. For an Umbraco
-whose API has keys newer than this CLI's schema, `--allow-unknown-keys` sends the body unchecked.
+still goes back as it is. On `update`, a key the item itself has in `get` is accepted too, so a
+newer Umbraco's keys (18's `allowedInLibrary`) round-trip and are sent on unchanged. Values are not
+checked; the server rejects a bad one. For any other key newer than this CLI's schema,
+`--allow-unknown-keys` sends the body unchecked.
 A key repeated within one object fails with `invalid_argument` too, flag or not.
 
 ## `data-type`
@@ -830,9 +832,9 @@ the invite is refused and no user is created. `--username` defaults to the email
 
 ```bash
 umbraco user-group list
-umbraco user-group get <id|alias|name>                    # includes documentPermissions: [{document, verbs}]
-umbraco user-group create --alias <alias> --name <name> [--icon <alias>] [--description <text>] [--section <alias>]... [--culture <iso>]... [--fallback-permission <perm>]... [--has-access-to-all-languages] [--document-root-access | --document-start-node <id>] [--media-root-access | --media-start-node <id>] [--document-permission <id>=<verb>,<verb>]... [--id <guid>]
-umbraco user-group update <id|alias|name> [--alias <alias>] [--name <name>] [--icon <alias>] [--description <text>] [--section <alias>]... [--culture <iso>]... [--fallback-permission <perm>]... [--has-access-to-all-languages] [--document-root-access | --document-start-node <id>] [--media-root-access | --media-start-node <id>] [--document-permission <id>=<verb>,<verb>]...
+umbraco user-group get <id|alias|name>                    # includes documentPermissions: [{document, verbs}], and the 18/19 access fields
+umbraco user-group create --alias <alias> --name <name> [--icon <alias>] [--description <text>] [--section <alias>]... [--culture <iso>]... [--fallback-permission <perm>]... [--has-access-to-all-languages] [--document-root-access | --document-start-node <id>] [--media-root-access | --media-start-node <id>] [--document-permission <id>=<verb>,<verb>]... [--has-access-to-invariant-for-variant] [--id <guid>]
+umbraco user-group update <id|alias|name> [--alias <alias>] [--name <name>] [--icon <alias>] [--description <text>] [--section <alias>]... [--culture <iso>]... [--fallback-permission <perm>]... [--has-access-to-all-languages] [--document-root-access | --document-start-node <id>] [--media-root-access | --media-start-node <id>] [--document-permission <id>=<verb>,<verb>]... [--has-access-to-invariant-for-variant]
 umbraco user-group delete <id|alias|name>... [--force]   # one or several; refused while any has users unless --force; --yes non-interactively
 umbraco user-group add-users <id|alias|name> --user <id|email|username>...      # --user repeatable
 umbraco user-group remove-users <id|alias|name> --user <id|email|username>...   # --user repeatable
@@ -840,6 +842,16 @@ umbraco user-group remove-users <id|alias|name> --user <id|email|username>...   
 
 `update` merges: omitted options keep their values, a list option given replaces that list, and a
 start node and root access clear each other.
+
+`get` and `list` also show the access fields newer majors added, when the server returns them:
+`elementRootAccess` and `elementStartNode` (Umbraco 18+), and `hasAccessToInvariantForVariant`,
+`documentBlueprintRootAccess` and `documentBlueprintStartNode` (Umbraco 19+). On older majors they
+are left out. `--has-access-to-invariant-for-variant` sets whether the group can edit invariant
+properties from a non-default language variant, an Umbraco 19 per-group setting. Without it a new
+group gets `true` (the behaviour before 19) and `update` keeps the group's value. On Umbraco 17
+and 18 the option is refused with `request_rejected` and nothing is sent: there the
+`Umbraco:CMS:Content:AllowEditInvariantFromNonDefault` setting decides it for every group. `update`
+always keeps the element and blueprint access fields; the CLI has no options for them.
 
 `--document-permission` sets a granular permission on one document: the document id, `=`, and the
 verbs separated by commas (`--document-permission 3f7a8b2e-...=Umb.Document.Read,Umb.Document.Update`).
@@ -1093,17 +1105,33 @@ umbraco relation list --relation-type <id|alias> [--skip <n>] [--take <n>] [--al
 ## `indexer` / `searcher`
 
 ```bash
-umbraco indexer list [--skip <n>] [--take <n>] [--all]             # Examine indexes, with health + document counts
+umbraco indexer list [--skip <n>] [--take <n>] [--all]             # search indexes, with health + document counts
 umbraco indexer get <name>
-umbraco indexer rebuild <name>                             # expensive (POST, --readonly-blocked); not gated - nothing is lost
+umbraco indexer rebuild <name>                             # expensive (--readonly-blocked); not gated - nothing is lost
 
-umbraco searcher list [--skip <n>] [--take <n>] [--all]            # registered multi-searchers; often empty (Umbraco 17)
+umbraco searcher list [--skip <n>] [--take <n>] [--all]            # registered multi-searchers (often empty on 17); the index aliases on 19
 umbraco searcher query <index|searcher> --term <term> [--skip <n>] [--take <n>] [--all]   # e.g. ExternalIndex; an index's searcherName is mapped to the index
 ```
 
-Umbraco 17 and 18 only. Umbraco 19 replaced Examine management with Umbraco Search and removed
-these endpoints, so on 19 every `indexer` and `searcher` command fails with `request_rejected`
-and sends nothing; manage indexes under Settings > Search in the backoffice.
+Umbraco 17 and 18 answer through the Examine endpoints. Umbraco 19 replaced Examine management
+with Umbraco Search, and the same commands answer through it (ADR 0015), with the same output
+keys where 19 has the data:
+
+| | 17 / 18 (Examine) | 19 (Umbraco Search) |
+|---|---|---|
+| index `name` | the Examine index name (`ExternalIndex`) | the index alias (`Umb_Content`) |
+| `indexer` `healthStatus`, `documentCount` | yes | yes (`Healthy`, `Rebuilding`, `Corrupted`, `Empty`, `Unknown`) |
+| `indexer` `healthMessage`, `fieldCount`, `canRebuild`, `searcherName` | yes | left out: 19 does not report them |
+| `indexer` `providerName` | left out | the Umbraco Search provider |
+| `searcher list` | the registered multi-searchers | the index aliases: every index is searched by its alias |
+| `searcher query` result `id` | the Examine id | the item's key (a GUID) |
+| `searcher query` result `score`, `fields` | yes | left out: 19 does not return them |
+| `searcher query` result `name`, `objectType` | left out | the item's name and kind (`Document`, `Media`, ...) |
+
+On 19 `indexer rebuild` sends `PUT search/rebuild` and `searcher query` sends `POST search/search`;
+that POST is a read, so `--readonly` lets it through. The human table of `searcher query` shows
+`Id` and `Score` on 17 and 18, as before; on 19 it shows `Id` and `Name`, since the results have no
+score.
 
 ## `imaging` (read-only)
 

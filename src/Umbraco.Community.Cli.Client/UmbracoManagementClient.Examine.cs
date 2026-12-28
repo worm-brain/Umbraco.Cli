@@ -5,8 +5,8 @@ namespace Umbraco.Community.Cli.Client;
 /// and searchers (list/query). Index and searcher keys are string names, not GUIDs.
 /// <para>
 /// Umbraco 19 replaced Examine management with Umbraco Search and removed the <c>indexer</c> and
-/// <c>searcher</c> endpoints (ADR 0013), so on 19 and later every call here fails with
-/// <see cref="ExamineRemovedMessage"/> before anything is sent.
+/// <c>searcher</c> endpoints, so on 19 and later every call here goes to the Umbraco Search
+/// endpoints instead (<c>UmbracoManagementClient.UmbracoSearch.cs</c>, ADR 0014).
 /// </para>
 /// </summary>
 public sealed partial class UmbracoManagementClient
@@ -17,53 +17,56 @@ public sealed partial class UmbracoManagementClient
         int take = 100,
         CancellationToken ct = default
     ) =>
-        ExamineRemoved<PagedResponse<IndexResponse>>(await GetServerVersionAsync(ct))
-        ?? await GuardedApiAsync(ct, async () =>
-        {
-            var paged = await _api.Umbraco.Management.Api.V1.Indexer.GetAsync(
-                c =>
-                {
-                    c.QueryParameters.Skip = skip;
-                    c.QueryParameters.Take = take;
-                },
-                ct
-            );
-            return new PagedResponse<IndexResponse>
+        UsesUmbracoSearch(await GetServerVersionAsync(ct))
+            ? await GetSearchIndexesAsync(skip, take, ct)
+            : await GuardedApiAsync(ct, async () =>
             {
-                Total = (int)(paged?.Total ?? 0),
-                Items = (paged?.Items ?? []).Select(MapIndex).ToList(),
-            };
-        });
+                var paged = await _api.Umbraco.Management.Api.V1.Indexer.GetAsync(
+                    c =>
+                    {
+                        c.QueryParameters.Skip = skip;
+                        c.QueryParameters.Take = take;
+                    },
+                    ct
+                );
+                return new PagedResponse<IndexResponse>
+                {
+                    Total = (int)(paged?.Total ?? 0),
+                    Items = (paged?.Items ?? []).Select(MapIndex).ToList(),
+                };
+            });
 
     /// <inheritdoc />
     public async Task<UmbracoResponse<IndexResponse>> GetIndexerAsync(
         string name,
         CancellationToken ct = default
     ) =>
-        ExamineRemoved<IndexResponse>(await GetServerVersionAsync(ct))
-        ?? await GuardedApiAsync(ct, async () =>
-        {
-            // A 200 with no body is not an indexer (#119).
-            var i = await _api
-                .Umbraco.Management.Api.V1.Indexer[name]
-                .GetAsync(cancellationToken: ct)
-                ?? throw NotFound($"No indexer found with name '{name}'.");
-            return MapIndex(i);
-        });
+        UsesUmbracoSearch(await GetServerVersionAsync(ct))
+            ? await GetSearchIndexAsync(name, ct)
+            : await GuardedApiAsync(ct, async () =>
+            {
+                // A 200 with no body is not an indexer (#119).
+                var i = await _api
+                    .Umbraco.Management.Api.V1.Indexer[name]
+                    .GetAsync(cancellationToken: ct)
+                    ?? throw NotFound($"No indexer found with name '{name}'.");
+                return MapIndex(i);
+            });
 
     /// <inheritdoc />
     public async Task<UmbracoResponse<Empty>> RebuildIndexAsync(
         string name,
         CancellationToken ct = default
     ) =>
-        ExamineRemoved<Empty>(await GetServerVersionAsync(ct))
-        ?? await GuardedApiAsync(ct, async () =>
-        {
-            await _api
-                .Umbraco.Management.Api.V1.Indexer[name]
-                .Rebuild.PostAsync(cancellationToken: ct);
-            return Empty.Value;
-        });
+        UsesUmbracoSearch(await GetServerVersionAsync(ct))
+            ? await RebuildSearchIndexAsync(name, ct)
+            : await GuardedApiAsync(ct, async () =>
+            {
+                await _api
+                    .Umbraco.Management.Api.V1.Indexer[name]
+                    .Rebuild.PostAsync(cancellationToken: ct);
+                return Empty.Value;
+            });
 
     /// <inheritdoc />
     public async Task<UmbracoResponse<PagedResponse<SearcherResponse>>> GetSearchersAsync(
@@ -71,25 +74,26 @@ public sealed partial class UmbracoManagementClient
         int take = 100,
         CancellationToken ct = default
     ) =>
-        ExamineRemoved<PagedResponse<SearcherResponse>>(await GetServerVersionAsync(ct))
-        ?? await GuardedApiAsync(ct, async () =>
-        {
-            var paged = await _api.Umbraco.Management.Api.V1.Searcher.GetAsync(
-                c =>
-                {
-                    c.QueryParameters.Skip = skip;
-                    c.QueryParameters.Take = take;
-                },
-                ct
-            );
-            return new PagedResponse<SearcherResponse>
+        UsesUmbracoSearch(await GetServerVersionAsync(ct))
+            ? await GetSearchSearchersAsync(skip, take, ct)
+            : await GuardedApiAsync(ct, async () =>
             {
-                Total = (int)(paged?.Total ?? 0),
-                Items = (paged?.Items ?? [])
-                    .Select(s => new SearcherResponse { Name = s.Name ?? "" })
-                    .ToList(),
-            };
-        });
+                var paged = await _api.Umbraco.Management.Api.V1.Searcher.GetAsync(
+                    c =>
+                    {
+                        c.QueryParameters.Skip = skip;
+                        c.QueryParameters.Take = take;
+                    },
+                    ct
+                );
+                return new PagedResponse<SearcherResponse>
+                {
+                    Total = (int)(paged?.Total ?? 0),
+                    Items = (paged?.Items ?? [])
+                        .Select(s => new SearcherResponse { Name = s.Name ?? "" })
+                        .ToList(),
+                };
+            });
 
     /// <inheritdoc />
     /// <remarks>
@@ -106,11 +110,8 @@ public sealed partial class UmbracoManagementClient
         CancellationToken ct = default
     )
     {
-        if (
-            ExamineRemoved<PagedResponse<SearchResultResponse>>(await GetServerVersionAsync(ct)) is
-            { } removed
-        )
-            return removed;
+        if (UsesUmbracoSearch(await GetServerVersionAsync(ct)))
+            return await QuerySearchIndexAsync(name, term, skip, take, ct);
 
         var result = await QueryAsync(name);
         if (result.StatusCode != 404)
@@ -166,24 +167,14 @@ public sealed partial class UmbracoManagementClient
             };
         });
 
-    /// <summary>The failure message for an Examine call on Umbraco 19 or later.</summary>
-    internal const string ExamineRemovedMessage =
-        "Umbraco 19 replaced Examine management with Umbraco Search and removed the indexer and "
-        + "searcher endpoints, so the 'indexer' and 'searcher' commands work on Umbraco 17 and 18 "
-        + "only. On Umbraco 19, manage indexes under Settings > Search in the backoffice.";
-
     /// <summary>
-    /// The failure for an Examine call when the server's major has no Examine endpoints (19+), so
-    /// nothing is sent; null when the call can go ahead (17, 18, or an unknown version, which
-    /// still tries).
+    /// Whether the server manages its indexes with Umbraco Search (19 and later) rather than
+    /// Examine. An unknown version uses Examine, the endpoints every supported major before 19 has.
     /// </summary>
-    /// <typeparam name="T">The call's payload type.</typeparam>
     /// <param name="serverVersion">The server's version from <c>server/information</c>, or null.</param>
-    /// <returns>The failure, or null.</returns>
-    internal static UmbracoResponse<T>? ExamineRemoved<T>(string? serverVersion) =>
-        VersionSupport.MajorOf(serverVersion) >= 19
-            ? UmbracoResponse<T>.Failure(0, ExamineRemovedMessage, FailureCategory.RequestRejected)
-            : null;
+    /// <returns>True for Umbraco 19 or later.</returns>
+    internal static bool UsesUmbracoSearch(string? serverVersion) =>
+        VersionSupport.MajorOf(serverVersion) >= 19;
 
     /// <summary>Maps a generated index model to the command-facing DTO.</summary>
     /// <param name="i">The generated model.</param>
