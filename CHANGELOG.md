@@ -83,6 +83,11 @@ section as the GitHub Release notes.
 
 ### Fixed
 
+- A malformed value, such as an id that is not a GUID, now always fails with `invalid_argument`.
+  `content update`, `media update` and `document-blueprint create` / `update` crashed with a stack
+  trace instead, and `imaging resize-urls` did not check its ids before connecting. Where a command
+  also had another problem with its options, such as `--all` beside `--take abc`, the malformed
+  value is the one reported.
 - A wrong-typed field in `--json-body` on `content create` / `update`, `media update` and
   `document-blueprint create` / `update` is now reported by its path and the shape it takes
   (`contentType must be an object such as {"alias": "blogPost"} or {"id": "<guid>"}`), pointing

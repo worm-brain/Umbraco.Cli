@@ -4,8 +4,8 @@ using System.CommandLine.Parsing;
 namespace Umbraco.Community.Cli.Infrastructure;
 
 /// <summary>
-/// Gives every single-value id and date option and argument in the command tree a parser that
-/// writes a readable error (#211, #250 Phase 3 review). System.CommandLine's own conversion error
+/// Gives every id argument, and every single-value id and date option, in the command tree a parser
+/// that writes a readable error (#211, #250 Phase 3 review). System.CommandLine's own conversion error
 /// names the .NET type - <c>Cannot parse argument 'Blog' ... as expected type
 /// 'System.Nullable`1[System.Guid]'</c> - and rewriting that text afterwards
 /// (<see cref="ParseErrorReporter.Humanise"/>) depends on the library's English wording. Applied
@@ -44,6 +44,10 @@ public static class ValueParsing
                 a.CustomParser = r =>
                     ParseOptional<Guid>(r, ArgumentLabel(a), Guid.TryParse, "a GUID id");
                 break;
+            // System.CommandLine reports nothing when an item of an array argument does not convert.
+            case Argument<Guid[]> a when a.CustomParser is null:
+                a.CustomParser = r => ParseGuids(r, ArgumentLabel(a));
+                break;
             case Option<DateTimeOffset?> o when o.CustomParser is null:
                 o.CustomParser = r =>
                     ParseOptional<DateTimeOffset>(
@@ -65,6 +69,19 @@ public static class ValueParsing
     private static string OptionLabel(Option option) => $"is not valid for {option.Name}";
 
     private static string ArgumentLabel(Argument argument) => $"is not a valid {argument.Name}";
+
+    private static Guid[] ParseGuids(ArgumentResult result, string label)
+    {
+        var ids = new List<Guid>();
+        foreach (var token in result.Tokens)
+        {
+            if (Guid.TryParse(token.Value, out var id))
+                ids.Add(id);
+            else
+                result.AddError($"'{token.Value}' {label}: expected a GUID id.");
+        }
+        return [.. ids];
+    }
 
     private static T Parse<T>(
         ArgumentResult result,

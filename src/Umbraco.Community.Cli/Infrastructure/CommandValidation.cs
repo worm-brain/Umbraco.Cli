@@ -3,50 +3,48 @@ using System.CommandLine.Parsing;
 
 namespace Umbraco.Community.Cli.Infrastructure;
 
-/// <summary>Helpers for cross-option validators and for options built by factories.</summary>
+/// <summary>Helpers for command validators and for options built by factories.</summary>
 public static class CommandValidation
 {
     /// <summary>
-    /// Reads an option inside a validator, or reports false when the value did not parse.
-    /// System.CommandLine converts a value lazily, when it is first read, so reading one that is
-    /// malformed throws; its own parse error is already reported, so a cross-option rule should
-    /// simply not apply. Only the read is guarded - an error in the rule itself still surfaces.
+    /// Makes every command's validators run only when all the values given to it parse, so a
+    /// validator can read any option or argument. System.CommandLine runs them before it converts
+    /// the values, and reading a malformed one throws, which used to end the CLI with a stack
+    /// trace. The malformed value is then the error reported. Applied once to the finished tree,
+    /// so no command has to remember it.
     /// </summary>
-    /// <typeparam name="T">The option value type.</typeparam>
-    /// <param name="result">The command result the validator is given.</param>
-    /// <param name="option">The option to read.</param>
-    /// <param name="value">The value, when it parsed.</param>
-    /// <returns>True when the value parsed.</returns>
-    public static bool TryGetValue<T>(this CommandResult result, Option<T> option, out T? value)
+    /// <param name="command">The root (or any) command; its subcommands are included.</param>
+    public static void SkipOnMalformedValues(Command command)
     {
-        try
+        for (var i = 0; i < command.Validators.Count; i++)
         {
-            value = result.GetValue(option);
-            return true;
+            var validate = command.Validators[i];
+            command.Validators[i] = result =>
+            {
+                if (result.Children.All(Parses))
+                    validate(result);
+            };
         }
-        catch (InvalidOperationException)
-        {
-            value = default;
-            return false;
-        }
+        foreach (var sub in command.Subcommands)
+            SkipOnMalformedValues(sub);
     }
 
-    /// <summary>The <see cref="TryGetValue{T}(CommandResult, Option{T}, out T)"/> for an argument.</summary>
-    /// <typeparam name="T">The argument value type.</typeparam>
-    /// <param name="result">The command result the validator is given.</param>
-    /// <param name="argument">The argument to read.</param>
-    /// <param name="value">The value, when it parsed.</param>
-    /// <returns>True when the value parsed.</returns>
-    public static bool TryGetValue<T>(this CommandResult result, Argument<T> argument, out T? value)
+    /// <summary>Whether the value given for an option or argument converts to its type.</summary>
+    private static bool Parses(SymbolResult result)
     {
         try
         {
-            value = result.GetValue(argument);
+            // Reading is the only public way to ask; it throws when the conversion fails.
+            _ = result switch
+            {
+                OptionResult option => option.GetValueOrDefault<object?>(),
+                ArgumentResult argument => argument.GetValueOrDefault<object?>(),
+                _ => null,
+            };
             return true;
         }
         catch (InvalidOperationException)
         {
-            value = default;
             return false;
         }
     }
