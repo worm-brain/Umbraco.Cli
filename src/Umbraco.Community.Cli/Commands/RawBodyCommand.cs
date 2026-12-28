@@ -508,7 +508,7 @@ public static class RawBodyCommand
     /// <param name="parseResult">The parsed command line.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The parsed body.</returns>
-    /// <exception cref="InvalidOperationException">The input is not valid JSON.</exception>
+    /// <exception cref="System.Text.Json.JsonException">The input is not valid JSON.</exception>
     /// <exception cref="InvalidInputException">The body repeats a key within one object.</exception>
     public static async Task<JsonNode> ReadBodyAsync(
         JsonBodyOption body,

@@ -76,8 +76,8 @@ public interface IDocumentBlueprintClient
     /// replaces them.
     /// </param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>An empty success response, or a mapped failure.</returns>
-    Task<UmbracoResponse<Empty>> UpdateDocumentBlueprintAsync(
+    /// <returns>The updated blueprint as <see cref="GetDocumentBlueprintAsync"/> returns it, or a mapped failure.</returns>
+    Task<UmbracoResponse<JsonNode>> UpdateDocumentBlueprintAsync(
         Guid id,
         UpdateDocumentBlueprintRequest request,
         WriteMode mode = WriteMode.Merge,

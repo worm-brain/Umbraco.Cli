@@ -48,7 +48,7 @@ public static class JsonBodySchema
     /// position where the request has none. One table, read by both <c>--schema</c> and the key
     /// check, so the two cannot disagree.
     /// </summary>
-    private static readonly Dictionary<Type, Type> ReadShapes = new()
+    internal static readonly Dictionary<Type, Type> ReadShapes = new()
     {
         [typeof(CreateContentRequest)] = typeof(ContentItemResponse),
         [typeof(UpdateContentRequest)] = typeof(ContentItemResponse),
@@ -70,6 +70,26 @@ public static class JsonBodySchema
     };
 
     /// <summary>
+    /// The requests that update an existing item. A top-level read-only key in one must match the
+    /// item (#491, ADR 0017), and its schema says so.
+    /// </summary>
+    private static readonly HashSet<Type> Updates =
+    [
+        typeof(UpdateContentRequest),
+        typeof(UpdateMediaRequest),
+        typeof(UpdateDocumentBlueprintRequest),
+    ];
+
+    /// <summary>
+    /// Whether a top-level read-only key of an update body is compared with the item. <c>urls</c>
+    /// is not: it is no part of the item, and comparing it would take a request of its own. Nor is
+    /// <c>updateDate</c>: every save moves it, so a saved body could be applied only once.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <returns>True when its value must match.</returns>
+    internal static bool IsCompared(string key) => key is not ("urls" or "updateDate");
+
+    /// <summary>
     /// Builds the JSON Schema node for <typeparamref name="TBody"/>.
     /// </summary>
     /// <typeparam name="TBody">The <c>--json-body</c> request type.</typeparam>
@@ -81,7 +101,8 @@ public static class JsonBodySchema
     /// prints and what the body's keys are checked against. For a typed request that has a read
     /// shape (content, media, blueprints), every key that shape adds is included at its own
     /// position, marked <c>"readOnly": true</c>: accepted, so <c>get</c> output can be sent back,
-    /// and ignored. Such a schema has its <c>$ref</c>s inlined, so the merged parts resolve.
+    /// and not written. Such a schema has its <c>$ref</c>s inlined, so the merged parts resolve,
+    /// and allows a top-level <c>$schema</c>, so a body can point an editor at it (#489).
     /// </summary>
     /// <param name="type">The request type.</param>
     /// <returns>The schema as a <see cref="JsonNode"/>.</returns>
@@ -95,6 +116,11 @@ public static class JsonBodySchema
         var merged = Inline(schema, schema, [])!;
         var read = Export(readShape);
         AddReadShapeKeys(merged, Inline(read, read, [])!, type, topLevel: true);
+        merged["properties"]!["$schema"] = new JsonObject
+        {
+            ["type"] = "string",
+            ["description"] = "The JSON Schema an editor checks this file against. Not sent.",
+        };
         return merged;
     }
 
@@ -141,8 +167,12 @@ public static class JsonBodySchema
                             )
                             : Describe(
                                 schema.DeepClone(),
-                                "Read-only: accepted so that get output can be sent back as "
-                                    + "a body, and ignored.",
+                                topLevel && Updates.Contains(request) && IsCompared(key)
+                                    ? "Read-only: accepted so that get output can be sent back as "
+                                        + "a body. It must match the current value; a different one "
+                                        + "fails the command."
+                                    : "Read-only: accepted so that get output can be sent back as "
+                                        + "a body, and ignored.",
                                 readOnly: true
                             );
             }
@@ -172,12 +202,15 @@ public static class JsonBodySchema
 
     /// <summary>Removes every <c>required</c> list in a schema, at any depth.</summary>
     /// <param name="schema">The schema; changed in place.</param>
-    private static void DropRequired(JsonNode? schema)
+    internal static void DropRequired(JsonNode? schema)
     {
         switch (schema)
         {
             case JsonObject obj:
-                obj.Remove("required");
+                // The keyword is always an array; an object here is the schema of a property that
+                // happens to be called "required".
+                if (obj["required"] is JsonArray)
+                    obj.Remove("required");
                 foreach (var (_, child) in obj)
                     DropRequired(child);
                 break;

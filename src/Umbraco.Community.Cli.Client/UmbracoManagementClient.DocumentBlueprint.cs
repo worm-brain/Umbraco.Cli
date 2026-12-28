@@ -110,11 +110,13 @@ public sealed partial class UmbracoManagementClient
     /// <param name="blueprint">The blueprint as read; changed in place when it is an object.</param>
     /// <param name="id">The blueprint id.</param>
     /// <param name="ct">Cancellation token.</param>
+    /// <param name="parentRead">The parent read already made, or null to make it here.</param>
     /// <returns>The same node, with the name and parent added.</returns>
     private async Task<JsonNode> WithBlueprintNameAndParentAsync(
         JsonNode blueprint,
         Guid id,
-        CancellationToken ct
+        CancellationToken ct,
+        Task<ContentParentReference?>? parentRead = null
     )
     {
         if (blueprint is not JsonObject obj)
@@ -127,7 +129,7 @@ public sealed partial class UmbracoManagementClient
         )
             obj["name"] = name.DeepClone();
 
-        if (await BlueprintParentAsync(id, ct) is { } parent)
+        if (await (parentRead ?? BlueprintParentAsync(id, ct)) is { } parent)
             obj["parent"] = new JsonObject { ["id"] = parent.Id.ToString() };
 
         // The document type's alias, as content get shows it (#361).
@@ -307,7 +309,7 @@ public sealed partial class UmbracoManagementClient
     /// blueprint is read and the request overlaid on it with <see cref="DocumentUpdateBody.Merge"/>
     /// unless the mode is <see cref="WriteMode.Replace"/>.
     /// </remarks>
-    public Task<UmbracoResponse<Empty>> UpdateDocumentBlueprintAsync(
+    public Task<UmbracoResponse<JsonNode>> UpdateDocumentBlueprintAsync(
         Guid id,
         UpdateDocumentBlueprintRequest request,
         WriteMode mode = WriteMode.Merge,
@@ -318,6 +320,19 @@ public sealed partial class UmbracoManagementClient
             var blueprint =
                 await GetRawJsonAsync(path, ct) as JsonObject
                 ?? throw new ApiException("The blueprint body was not a JSON object.");
+            var parent = ParentToCompare(request.ReadOnlyValues, () =>
+                BlueprintParentAsync(id, ct, required: true)
+            );
+            await CheckReadOnlyValuesAsync(
+                request.ReadOnlyValues,
+                blueprint,
+                "documentType",
+                DocumentTypeAliasAsync,
+                parent,
+                [],
+                BlueprintRemedies,
+                ct
+            );
             // A culture-less rename on a variant blueprint means the default language
             // (#228); the merge's guard still refuses it when that language is missing.
             var variants = await FillCultureAsync(request.Variants, () =>
@@ -325,7 +340,12 @@ public sealed partial class UmbracoManagementClient
             );
             DocumentUpdateBody.Merge(blueprint, request.Values, variants, mode);
             await SendRawJsonAsync(Method.PUT, path, blueprint, ct);
-            return Empty.Value;
+            return await WithBlueprintNameAndParentAsync(
+                await GetRawJsonAsync(path, ct),
+                id,
+                ct,
+                parent
+            );
         });
 
     /// <inheritdoc />

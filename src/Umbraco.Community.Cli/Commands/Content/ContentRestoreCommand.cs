@@ -47,11 +47,7 @@ public static class ContentRestoreCommand
         cmd.Add(publishOpt);
         cmd.Validators.Add(result =>
         {
-            if (
-                result.GetValue(toRootOpt)
-                && CommandValidation.TryGetValue(result, parentOpt, out var parent)
-                && parent is not null
-            )
+            if (result.GetValue(toRootOpt) && result.GetValue(parentOpt) is not null)
                 result.AddError("Use --parent or --to-root, not both.");
         });
         cmd.SetAction(

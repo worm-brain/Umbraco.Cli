@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Umbraco.Community.Cli.Client;
 using Umbraco.Community.Cli.Infrastructure;
 
@@ -35,5 +36,30 @@ public class JsonBodySchemaTests
         Assert.True(properties.ContainsKey("variants"));
         // #162: template is part of the update body, so --schema must advertise it.
         Assert.True(properties.ContainsKey("template"));
+    }
+
+    [Fact]
+    public void DropRequired_PropertyNamedRequired_IsKept()
+    {
+        var schema = JsonNode.Parse(
+            """
+            { "required": ["required"], "properties": { "required": { "type": "object",
+                "required": ["a"], "properties": { "a": true } } } }
+            """
+        )!;
+
+        JsonBodySchema.DropRequired(schema);
+
+        Assert.True(
+            JsonNode.DeepEquals(
+                JsonNode.Parse(
+                    """
+                    { "properties": { "required": { "type": "object", "properties": { "a": true } } } }
+                    """
+                ),
+                schema
+            ),
+            schema.ToJsonString()
+        );
     }
 }

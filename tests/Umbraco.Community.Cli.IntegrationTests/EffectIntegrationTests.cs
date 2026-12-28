@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Umbraco.Community.Cli.IntegrationTests;
 
@@ -378,5 +379,41 @@ public sealed class EffectIntegrationTests(LiveInstanceFixture live) : LiveTestB
         var variants = doc.ExportBody().GetProperty("variants");
         Assert.Equal(1, variants.GetArrayLength());
         Assert.Equal("clitest renamed", variants[0].GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public void Update_ChangedTopLevelName_IsRefusedAndGetOutputStillGoesBack()
+    {
+        RequireLive();
+
+        // #491: a top-level name is read-only. Changing it used to exit 0 and rename nothing; the
+        // same body with the name get prints must still be accepted by a real server's values.
+        using var doc = ScratchDocument.Create("clitest read-only effect");
+        var body = JsonNode.Parse(CliRunner.Run("content", "get", doc.Id).Stdout)!["data"]!;
+
+        var unchanged = CliRunner.RunWithInput(
+            body.ToJsonString(),
+            "content",
+            "update",
+            doc.Id,
+            "--json-body",
+            "-"
+        );
+        var renamed = CliRunner.RunWithInput(
+            """{"name":"clitest renamed"}""",
+            "content",
+            "update",
+            doc.Id,
+            "--json-body",
+            "-"
+        );
+
+        Assert.True(unchanged.Ok, unchanged.Stderr);
+        Assert.False(renamed.Ok, "a changed top-level name was accepted (#491).");
+        Assert.Contains("$.name", renamed.Stderr, StringComparison.Ordinal);
+        Assert.Equal(
+            "clitest read-only effect",
+            doc.ExportBody().GetProperty("variants")[0].GetProperty("name").GetString()
+        );
     }
 }

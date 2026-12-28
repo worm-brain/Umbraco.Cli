@@ -27,12 +27,19 @@ and no decisions (those live in `docs/adr/`).
   `content create` / `update`, `media update` and `document-blueprint create` / `update`. A key
   the record has no place for never reaches Umbraco.
 - **Unknown key** - a body key, at any depth, that the body's `--schema` does not define at that
-  position. It fails the command; `--allow-unknown-keys` skips that check, which sends the key on
-  a schema-noun body and drops it on a typed body.
+  position. Two kinds of key are not unknown even though `--schema` leaves them out: a schema-noun
+  body's top-level read-only keys, and, on an update, a key the item itself has there (a schema
+  noun or a blueprint). An unknown key fails the command; `--allow-unknown-keys` skips that check,
+  which sends the key on a schema-noun body and drops it on a typed body.
+- **Read-only key** - a key `get` prints that the write does not take, accepted so that edited
+  `get` output is a valid body. On a typed body it can be at any position and `--schema` marks it
+  `readOnly` (`urls`, `variants[].state`); at the top level of an update it must match the item's
+  current value (`urls` and `updateDate` excepted), and elsewhere it is ignored. On a schema-noun body it is
+  top-level only (`id`, `isDeletable`), `--schema` does not list it, and Umbraco ignores it.
 - **Read shape** - the record `get` prints for the item a typed body writes (`content get`,
-  `media get`). Its keys are also accepted at the same position, so edited `get` output is a
-  valid body; one the request does not have (`documentType`, `variants[].state`) is
-  **read-only**: accepted and ignored.
+  `media get`). Its keys are accepted at the same position in the body; one the request does not
+  have is a read-only key. The exception is `documentType`, which `content create` reads as
+  `contentType`.
 
 ## Type references (document, media and member types)
 

@@ -57,6 +57,12 @@ Each line of its output is `ok`/`FAIL`, the step time and a note. `SLOW` lines l
 **Extra manual checks** (quick, on the source):
 - Merge update: `echo '{"values":[{"alias":"excerpt","culture":"en-US","segment":null,"value":"X"}]}' | $U content update $(id '.posts[2]') --json-body -`
   changes only that value; `--replace` is the only way to replace everything.
+- Body keys, on one post (`P=$(id '.posts[2]')`). Re-read it with `$U content get $P` after each: a refused body changes nothing.
+  - A misspelt key is refused, naming its path: `echo '{"values":[{"alias":"excerpt","culture":"en-US","value":"X","vaule":"Y"}]}' | $U content update $P --json-body -`
+    → exit 1, `invalid_argument`, `$.values[0].vaule`. With `--allow-unknown-keys` the key is dropped and the excerpt becomes `X`.
+  - A repeated key fails with or without the flag: `echo '{"values":[],"values":[]}' | $U content update $P --json-body - --allow-unknown-keys` → `$.values`.
+  - A changed read-only key is refused: `echo '{"name":"Renamed"}' | $U content update $P --json-body -` → `$.name`, pointing at `variants[].name`.
+    Unchanged output still goes back: `$U content get $P | jq .data | $U content update $P --json-body -` → exit 0.
 - `content copy <post> --parent <year>` returns the new id; `content unpublish <post> --yes` → Draft; republish.
 - `member create --email … --name … --member-type siteMember --password …`, `member update <id> --group Subscribers --value company=Acme
   --username … --new-password … --approved false`, re-read with `member get`, then `member delete <id> --yes`.

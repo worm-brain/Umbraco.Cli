@@ -7327,7 +7327,7 @@
         },
         {
           "name": "scaffold",
-          "description": "Print the pre-filled create body for a document started from a blueprint.\n\nThis is the template Umbraco itself would use.\n\nExamples:\n  umbraco document-blueprint scaffold 3f7a8b2e-...\n  umbraco document-blueprint scaffold <id> -o json | jq .data > body.json",
+          "description": "Print the pre-filled create body for a document started from a blueprint.\n\nThis is the template Umbraco itself would use, without the blueprint's id and any key 'content create' would refuse.\n\nExamples:\n  umbraco document-blueprint scaffold 3f7a8b2e-...\n  umbraco document-blueprint scaffold <id> -o json | jq .data > body.json",
           "arguments": [
             {
               "name": "id",

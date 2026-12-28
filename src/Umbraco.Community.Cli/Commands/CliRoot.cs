@@ -178,6 +178,7 @@ public static class CliRoot
 
         // Readable parse errors for every id and date option, installed once on the finished tree.
         ValueParsing.Apply(root);
+        CommandValidation.SkipOnMalformedValues(root);
 
         return root;
     }

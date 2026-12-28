@@ -445,8 +445,13 @@ public sealed partial class UmbracoManagementClient
     /// </summary>
     /// <param name="id">The document id.</param>
     /// <param name="ct">Cancellation token.</param>
+    /// <param name="required">Throw when the parent cannot be read, instead of returning null.</param>
     /// <returns>The parent, or null at the root or when it could not be read.</returns>
-    private Task<ContentParentReference?> DocumentParentAsync(Guid id, CancellationToken ct) =>
+    private Task<ContentParentReference?> DocumentParentAsync(
+        Guid id,
+        CancellationToken ct,
+        bool required = false
+    ) =>
         ParentFromTreeAsync(
             id,
             async token =>
@@ -456,14 +461,20 @@ public sealed partial class UmbracoManagementClient
                         token
                     )
                 )?.Select(a => (a.Id, a.Parent?.Id)),
-            ct
+            ct,
+            required
         );
 
     /// <summary>A media item's parent (#205); see <see cref="DocumentParentAsync"/>.</summary>
     /// <param name="id">The media item id.</param>
     /// <param name="ct">Cancellation token.</param>
+    /// <param name="required">Throw when the parent cannot be read, instead of returning null.</param>
     /// <returns>The parent, or null at the root or when it could not be read.</returns>
-    private Task<ContentParentReference?> MediaParentAsync(Guid id, CancellationToken ct) =>
+    private Task<ContentParentReference?> MediaParentAsync(
+        Guid id,
+        CancellationToken ct,
+        bool required = false
+    ) =>
         ParentFromTreeAsync(
             id,
             async token =>
@@ -473,7 +484,8 @@ public sealed partial class UmbracoManagementClient
                         token
                     )
                 )?.Select(a => (a.Id, a.Parent?.Id)),
-            ct
+            ct,
+            required
         );
 
     /// <summary>
@@ -502,8 +514,13 @@ public sealed partial class UmbracoManagementClient
     /// </summary>
     /// <param name="id">The blueprint id.</param>
     /// <param name="ct">Cancellation token.</param>
+    /// <param name="required">Throw when the parent cannot be read, instead of returning null.</param>
     /// <returns>The parent folder, or null at the root or when it could not be read.</returns>
-    private Task<ContentParentReference?> BlueprintParentAsync(Guid id, CancellationToken ct) =>
+    private Task<ContentParentReference?> BlueprintParentAsync(
+        Guid id,
+        CancellationToken ct,
+        bool required = false
+    ) =>
         ParentFromTreeAsync(
             id,
             async token =>
@@ -513,25 +530,28 @@ public sealed partial class UmbracoManagementClient
                         token
                     )
                 )?.Select(a => (a.Id, a.Parent?.Id)),
-            ct
+            ct,
+            required
         );
 
     /// <summary>Reads an ancestor chain and picks the parent out of it, best-effort.</summary>
     /// <param name="id">The item.</param>
     /// <param name="chain">Reads the chain as (id, parent id) pairs.</param>
     /// <param name="ct">Cancellation token.</param>
+    /// <param name="required">Throw when the chain cannot be read, instead of returning null.</param>
     /// <returns>The parent, or null at the root or when the chain could not be read.</returns>
     private static async Task<ContentParentReference?> ParentFromTreeAsync(
         Guid id,
         Func<CancellationToken, Task<IEnumerable<(Guid? Id, Guid? ParentId)>?>> chain,
-        CancellationToken ct
+        CancellationToken ct,
+        bool required = false
     )
     {
         try
         {
             return ParentIn(await chain(ct), id);
         }
-        catch (ApiException)
+        catch (ApiException) when (!required)
         {
             return null;
         }
