@@ -149,4 +149,46 @@ public class TypedBodySchemaTests
 
         Assert.Equal(["$.documentType.aliaz"], JsonBodyKeys.FindUnknown(body, schema));
     }
+
+    [Theory]
+    [InlineData("content create")]
+    [InlineData("content update")]
+    [InlineData("media update")]
+    [InlineData("document-blueprint create")]
+    [InlineData("document-blueprint update")]
+    public async Task PrintedSchema_SchemaKeyAtTheTopLevel_IsDefinedThereOnly(string command)
+    {
+        // #489: "$schema" points an editor at the saved --schema output.
+        var schema = await TestCliRoot.PrintedSchemaAsync(command);
+        var body = JsonNode.Parse(
+            """{ "$schema": "./s.json", "variants": [{ "$schema": "./s.json" }] }"""
+        )!;
+
+        Assert.Equal(["$.variants[0].$schema"], JsonBodyKeys.FindUnknown(body, schema));
+    }
+
+    [Theory]
+    [InlineData("content update", "name", true)]
+    [InlineData("content update", "urls", false)]
+    [InlineData("content update", "updateDate", false)]
+    [InlineData("content update", "createDate", true)]
+    [InlineData("media update", "updateDate", false)]
+    [InlineData("media update", "mediaType", true)]
+    [InlineData("document-blueprint update", "parent", true)]
+    [InlineData("document-blueprint create", "name", false)]
+    public async Task PrintedSchema_TopLevelReadOnlyKey_SaysWhetherItMustMatch(
+        string command,
+        string key,
+        bool mustMatch
+    )
+    {
+        var schema = await TestCliRoot.PrintedSchemaAsync(command);
+
+        Assert.Equal(
+            mustMatch,
+            schema["properties"]![key]!["description"]!
+                .GetValue<string>()
+                .Contains("must match the current value", StringComparison.Ordinal)
+        );
+    }
 }

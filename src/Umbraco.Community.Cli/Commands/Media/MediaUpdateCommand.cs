@@ -107,11 +107,10 @@ public static class MediaUpdateCommand
                     async (client, c) =>
                     {
                         var request = body.HasBody(parseResult)
-                            ? JsonBodyModel.Deserialize<UpdateMediaRequest>(
+                            ? ReadRequest(
                                 await body.ReadAsync(parseResult, c),
-                                body.UnknownKeysAllowed(parseResult),
-                                "the media update schema"
-                            ) ?? throw new InvalidInputException("Invalid JSON body.")
+                                body.UnknownKeysAllowed(parseResult)
+                            )
                             : new UpdateMediaRequest();
 
                         // Flags win over the body, the way an explicit flag beats a file, and are
@@ -150,5 +149,26 @@ public static class MediaUpdateCommand
         );
 
         return cmd;
+    }
+
+    /// <summary>Reads the body into the request, with its read-only keys to compare (#491).</summary>
+    /// <param name="json">The body text.</param>
+    /// <param name="allowUnknownKeys"><c>--allow-unknown-keys</c>.</param>
+    /// <returns>The request.</returns>
+    /// <exception cref="InvalidInputException">The body is not a valid update request.</exception>
+    private static UpdateMediaRequest ReadRequest(string json, bool allowUnknownKeys)
+    {
+        var request = JsonBodyModel.Deserialize<UpdateMediaRequest>(
+            json,
+            allowUnknownKeys,
+            "the media update schema"
+        ) ?? throw new InvalidInputException("Invalid JSON body.");
+        return request with
+        {
+            ReadOnlyValues = JsonBodyModel.ReadOnlyValues<UpdateMediaRequest>(
+                JsonBodyKeys.Parse(json),
+                allowUnknownKeys
+            ),
+        };
     }
 }

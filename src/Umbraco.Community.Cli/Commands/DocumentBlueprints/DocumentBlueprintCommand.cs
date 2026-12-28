@@ -106,7 +106,8 @@ public static class DocumentBlueprintCommand
         var cmd = new Command(
             "scaffold",
             "Print the pre-filled create body for a document started from a blueprint.\n\n"
-                + "This is the template Umbraco itself would use."
+                + "This is the template Umbraco itself would use, without the blueprint's id and any "
+                + "key 'content create' would refuse."
         ).WithExamples(
             "umbraco document-blueprint scaffold 3f7a8b2e-...",
             "umbraco document-blueprint scaffold <id> -o json | jq .data > body.json"
@@ -117,8 +118,20 @@ public static class DocumentBlueprintCommand
             (parseResult, ct) =>
                 executor.RunObjectAsync(
                     parseResult,
-                    (client, c) =>
-                        client.ScaffoldDocumentBlueprintAsync(parseResult.GetValue(idArg), c),
+                    // The scaffold is a create body, so a key a newer Umbraco adds that the create
+                    // could neither accept nor send is left out (#488).
+                    async (client, c) =>
+                        (
+                            await client.ScaffoldDocumentBlueprintAsync(
+                                parseResult.GetValue(idArg),
+                                c
+                            )
+                        ).Map(scaffold =>
+                            JsonBodyKeys.RemoveUnknown(
+                                scaffold,
+                                JsonBodySchema.For<CreateContentRequest>()
+                            )
+                        ),
                     ct
                 )
         );
@@ -375,15 +388,43 @@ public static class DocumentBlueprintCommand
                     parseResult,
                     async (client, c) =>
                     {
+                        var id = parseResult.GetValue(idArg)!.Value;
                         UpdateDocumentBlueprintRequest request;
                         if (body.HasBody(parseResult))
                         {
-                            var json = await body.ReadAsync(parseResult, c);
+                            var json = JsonBodyKeys.Parse(await body.ReadAsync(parseResult, c));
+                            var allowUnknownKeys = body.UnknownKeysAllowed(parseResult);
+                            // 'get' prints the server's own JSON, so the blueprint itself may have
+                            // a key the schema lacks. It is read only when the body has such a key
+                            // (#488, as ADR 0014 does for the schema nouns).
+                            if (
+                                json is not null
+                                && !allowUnknownKeys
+                                && JsonBodyModel
+                                    .UnknownKeys<UpdateDocumentBlueprintRequest>(json)
+                                    .Count > 0
+                            )
+                            {
+                                var live = await client.GetDocumentBlueprintAsync(id, c);
+                                if (!live.IsSuccess)
+                                    return live;
+                                JsonBodyModel.CheckKeys<UpdateDocumentBlueprintRequest>(
+                                    json,
+                                    "the document blueprint update schema",
+                                    live.Data
+                                );
+                            }
                             request = JsonBodyModel.Deserialize<UpdateDocumentBlueprintRequest>(
-                                json,
-                                body.UnknownKeysAllowed(parseResult),
-                                "the document blueprint update schema"
+                                json
                             ) ?? throw new InvalidInputException("Invalid JSON body.");
+                            request = request with
+                            {
+                                ReadOnlyValues =
+                                    JsonBodyModel.ReadOnlyValues<UpdateDocumentBlueprintRequest>(
+                                        json,
+                                        allowUnknownKeys
+                                    ),
+                            };
                         }
                         else
                         {
@@ -400,16 +441,12 @@ public static class DocumentBlueprintCommand
                             };
                         }
 
-                        var id = parseResult.GetValue(idArg)!.Value;
-                        // An update's data is the resulting item, as get shows it (docs/conventions.md 6.2).
-                        return await client
-                            .UpdateDocumentBlueprintAsync(
-                                id,
-                                request,
-                                WriteModes.FromReplaceFlag(parseResult.GetValue(replaceOpt)),
-                                c
-                            )
-                            .ThenRead(() => client.GetDocumentBlueprintAsync(id, c));
+                        return await client.UpdateDocumentBlueprintAsync(
+                            id,
+                            request,
+                            WriteModes.FromReplaceFlag(parseResult.GetValue(replaceOpt)),
+                            c
+                        );
                     },
                     "Blueprint updated.",
                     ct

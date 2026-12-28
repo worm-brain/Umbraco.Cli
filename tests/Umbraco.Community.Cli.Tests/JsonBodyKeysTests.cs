@@ -1,4 +1,6 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Schema;
 using Umbraco.Community.Cli.Commands;
 using Umbraco.Community.Cli.Infrastructure;
 
@@ -105,6 +107,125 @@ public class JsonBodyKeysTests
         )!;
 
         Assert.Empty(JsonBodyKeys.FindUnknown(body, Request));
+    }
+
+    // ── open schemas beside the request's (#487, #489) ────────────────────────
+
+    /// <summary>The request, whose <c>template</c> is an object with an alias.</summary>
+    private static readonly JsonNode WithTemplate = JsonNode.Parse(
+        """
+        { "additionalProperties": false, "properties": { "template": {
+            "additionalProperties": false, "properties": { "alias": { "type": "string" } } } } }
+        """
+    )!;
+
+    [Theory]
+    [InlineData("true")]
+    [InlineData("""{ "type": "string" }""")]
+    [InlineData("""{ "type": "object" }""")]
+    [InlineData("""{ "properties": { "id": true } }""")]
+    public void FindUnknown_ReadShapeIsOpenWhereTheRequestIsClosed_StillChecksTheRequest(
+        string readShape
+    )
+    {
+        var read = JsonNode.Parse(
+            $$"""{ "additionalProperties": false, "properties": { "template": {{readShape}} } }"""
+        )!;
+        var body = JsonNode.Parse("""{ "template": { "aliaz": "x" } }""")!;
+
+        Assert.Equal(["$.template.aliaz"], JsonBodyKeys.FindUnknown(body, WithTemplate, read));
+    }
+
+    /// <summary>
+    /// A request and the read shape its body is also checked against must hold an object, an array
+    /// or a scalar at the same keys (#487): where they disagree, the read shape's keys can neither
+    /// be merged into the printed schema nor told apart from a misspelling.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CheckedRequests))]
+    public void ReadShapes_KeysSharedWithTheRequest_HoldTheSameKindOfValue(Type request)
+    {
+        var differences = new List<string>();
+        Compare(
+            JsonSchemaExporter.GetJsonSchemaAsNode(JsonSerializerOptions.Default, request),
+            JsonSchemaExporter.GetJsonSchemaAsNode(
+                JsonSerializerOptions.Default,
+                JsonBodySchema.ReadShapes[request]
+            ),
+            "$"
+        );
+        Assert.Empty(differences);
+
+        void Compare(JsonNode left, JsonNode right, string path)
+        {
+            if (Kind(left) != Kind(right))
+            {
+                differences.Add($"{path}: {Kind(left)} in the request, {Kind(right)} in get");
+                return;
+            }
+            if (left is not JsonObject l || right is not JsonObject r)
+                return;
+            foreach (var (key, schema) in l["properties"] as JsonObject ?? [])
+                if (r["properties"]?[key] is { } shared)
+                    Compare(schema!, shared, $"{path}.{key}");
+            if (l["items"] is { } items && r["items"] is { } readItems)
+                Compare(items, readItems, $"{path}[]");
+        }
+
+        static string Kind(JsonNode schema) =>
+            schema is not JsonObject ? "any value"
+            : schema["properties"] is not null ? "an object"
+            : schema["items"] is not null ? "an array"
+            : schema["type"] is not null || schema["$ref"] is not null ? "a scalar"
+            : "any value";
+    }
+
+    /// <summary>The typed requests whose bodies are checked.</summary>
+    public static TheoryData<Type> CheckedRequests => [.. JsonBodySchema.ReadShapes.Keys];
+
+    [Fact]
+    public void FindUnknown_RequestIsFreeFormWhereTheLiveItemHasKeys_ChecksNothingThere()
+    {
+        // The request decides: a new key in a free-form property value is the caller's to add,
+        // whatever the live item has there now.
+        var live = JsonNode.Parse("""{ "items": [{ "alias": "a", "value": { "src": "x" } }] }""")!;
+        var body = JsonNode.Parse("""{ "items": [{ "value": { "focalPoint": 1 } }] }""")!;
+
+        Assert.Empty(JsonBodyKeys.FindUnknown(body, Request, JsonBodyKeys.ShapeOf(live)));
+    }
+
+    [Fact]
+    public void FindUnknown_ClosedModelUnderAnObjectThatAllowsOtherKeys_IsChecked()
+    {
+        var schema = JsonNode.Parse(
+            """
+            { "properties": { "known": { "additionalProperties": false,
+                "properties": { "alias": { "type": "string" } } } } }
+            """
+        )!;
+        var body = JsonNode.Parse("""{ "extra": 1, "known": { "aliaz": "x" } }""")!;
+
+        Assert.Equal(["$.known.aliaz"], JsonBodyKeys.FindUnknown(body, schema));
+    }
+
+    [Theory]
+    [InlineData("#", "root")]
+    [InlineData("#/", "empty")]
+    [InlineData("#/a//b", "nested")]
+    [InlineData("#/a/b", "plain")]
+    public void Pointer_KeySegments_AreResolvedAsRfc6901Does(string reference, string expected)
+    {
+        var document = JsonNode.Parse(
+            """
+            { "is": "root", "": { "is": "empty" },
+              "a": { "b": { "is": "plain" }, "": { "b": { "is": "nested" } } } }
+            """
+        )!;
+
+        Assert.Equal(
+            expected,
+            JsonBodyKeys.Pointer(document, reference)?["is"]?.GetValue<string>()
+        );
     }
 
     [Fact]

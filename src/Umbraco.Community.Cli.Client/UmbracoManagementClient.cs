@@ -155,6 +155,17 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<ContentItemResponse>> GetContentByIdAsync(
         Guid id,
         CancellationToken ct = default
+    ) => ReadContentAsync(id, null, ct);
+
+    /// <summary>The read behind <see cref="GetContentByIdAsync"/>, for a caller that may already have read the parent.</summary>
+    /// <param name="id">The document id.</param>
+    /// <param name="parent">The parent read already made, or null to make it here.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The document mapped to <see cref="ContentItemResponse"/>.</returns>
+    private Task<UmbracoResponse<ContentItemResponse>> ReadContentAsync(
+        Guid id,
+        Task<ContentParentReference?>? parent,
+        CancellationToken ct
     ) => GuardedApiAsync(ct, async () =>
         {
             // A 200 with no body is not a document: say so (#119) rather than return a
@@ -185,7 +196,7 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
                 IsTrashed = d.IsTrashed ?? false,
                 Flags = MapFlags(d.Flags),
                 // #205: the by-id body has no parent at all, so it comes from the tree.
-                Parent = await DocumentParentAsync(id, ct),
+                Parent = await (parent ?? DocumentParentAsync(id, ct)),
                 // #289: nor any URL, so it comes from /document/urls, as media's does.
                 Urls = await DocumentUrlsAsync(id, ct),
                 CreateDate = variant?.CreateDate ?? default,
@@ -966,6 +977,17 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
     public Task<UmbracoResponse<MediaItemResponse>> GetMediaByIdAsync(
         Guid id,
         CancellationToken ct = default
+    ) => ReadMediaAsync(id, null, ct);
+
+    /// <summary>The media twin of <see cref="ReadContentAsync"/>.</summary>
+    /// <param name="id">The media id.</param>
+    /// <param name="parent">The parent read already made, or null to make it here.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The media item mapped to <see cref="MediaItemResponse"/>.</returns>
+    private Task<UmbracoResponse<MediaItemResponse>> ReadMediaAsync(
+        Guid id,
+        Task<ContentParentReference?>? parent,
+        CancellationToken ct
     ) => GuardedApiAsync(ct, async () =>
         {
             // A 200 with no body is not a media item (#119).
@@ -983,7 +1005,7 @@ public sealed partial class UmbracoManagementClient : IUmbracoManagementClient
                 : Task.FromResult<string?>(null);
             var urlsTask = MediaUrlsAsync(id, ct);
             // #205: the by-id body has no parent; the tree does.
-            var parentTask = MediaParentAsync(id, ct);
+            var parentTask = parent ?? MediaParentAsync(id, ct);
             await Task.WhenAll(aliasTask, urlsTask, parentTask);
 
             return new MediaItemResponse

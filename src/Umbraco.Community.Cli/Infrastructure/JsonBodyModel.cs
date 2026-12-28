@@ -93,18 +93,56 @@ public static partial class JsonBodyModel
     /// depth (#474, ADR 0012). The CLI reads the body into <typeparamref name="T"/>, and
     /// System.Text.Json drops a key the record lacks, so a misspelt key used to be lost before
     /// anything was sent while the command reported success. That schema includes the keys
-    /// <c>get</c> prints for the item, marked read-only, so edited <c>get</c> output still reads;
-    /// they are ignored, as before.
+    /// <c>get</c> prints for the item, marked read-only, so edited <c>get</c> output still reads.
     /// </summary>
     /// <typeparam name="T">The request type the body is read as.</typeparam>
     /// <param name="body">The parsed body.</param>
     /// <param name="schema">Names the schema in the message, e.g. <c>the content update schema</c>.</param>
+    /// <param name="live">
+    /// The item being updated as <c>get</c> prints it, or null: a key it has at the same position is
+    /// accepted too, for a <c>get</c> that prints the server's own JSON (#488).
+    /// </param>
     /// <exception cref="InvalidInputException">The body has a key the schema does not define.</exception>
-    public static void CheckKeys<T>(JsonNode body, string schema)
+    public static void CheckKeys<T>(JsonNode body, string schema, JsonNode? live = null)
     {
-        var unknown = JsonBodyKeys.FindUnknown(body, JsonBodySchema.For<T>());
+        var unknown = UnknownKeys<T>(body, live);
         if (unknown.Count > 0)
             throw JsonBodyKeys.Error(unknown, schema, typed: true);
+    }
+
+    /// <summary>The keys <see cref="CheckKeys{T}"/> fails on.</summary>
+    /// <typeparam name="T">The request type the body is read as.</typeparam>
+    /// <param name="body">The parsed body.</param>
+    /// <param name="live">As for <see cref="CheckKeys{T}"/>.</param>
+    /// <returns>Their JSON paths, or an empty list.</returns>
+    public static IReadOnlyList<string> UnknownKeys<T>(JsonNode body, JsonNode? live = null) =>
+        live is null
+            ? JsonBodyKeys.FindUnknown(body, JsonBodySchema.For<T>())
+            : JsonBodyKeys.FindUnknown(body, JsonBodySchema.For<T>(), JsonBodyKeys.ShapeOf(live));
+
+    /// <summary>
+    /// The top-level keys of an update body that are not part of the request, with their values:
+    /// the ones the client compares with the item before it writes (#491, ADR 0017).
+    /// </summary>
+    /// <typeparam name="T">The update request type.</typeparam>
+    /// <param name="body">The parsed body.</param>
+    /// <param name="allowUnknownKeys">
+    /// <c>--allow-unknown-keys</c>: a key the schema does not define is one to ignore, so it is left
+    /// out. Without the flag such a key has passed the check because the item itself has it.
+    /// </param>
+    /// <returns>Copies of the values.</returns>
+    public static JsonObject ReadOnlyValues<T>(JsonNode? body, bool allowUnknownKeys)
+    {
+        var properties = JsonBodySchema.For<T>()["properties"]!;
+        return new JsonObject(
+            (body as JsonObject ?? [])
+                .Where(p =>
+                    properties[p.Key] is { } schema
+                        ? schema["readOnly"] is not null && JsonBodySchema.IsCompared(p.Key)
+                        : !allowUnknownKeys
+                )
+                .Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone()))
+        );
     }
 
     /// <summary>
@@ -203,8 +241,9 @@ public static partial class JsonBodyModel
         {
             JsonTypeInfoKind.Enumerable when type.ElementType is { } element =>
                 $"an array, each item {Shape(Options.GetTypeInfo(element))}",
-            JsonTypeInfoKind.Object when type.Properties.Count > 0 =>
-                $"an object with the keys {Join(type.Properties.Select(p => p.Name))}",
+            // A [JsonIgnore] property is listed too, with neither accessor: it is no body key.
+            JsonTypeInfoKind.Object when type.Properties.Any(p => p.Set is not null) =>
+                $"an object with the keys {Join(type.Properties.Where(p => p.Set is not null).Select(p => p.Name))}",
             JsonTypeInfoKind.Object or JsonTypeInfoKind.Dictionary => "an object",
             _ => "a JSON value of another type",
         };

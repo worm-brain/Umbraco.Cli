@@ -1,6 +1,6 @@
 # ADR 0012: Reject unknown keys in the typed --json-body commands
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0017 (read-only keys must match, blueprint output)
 - Date: 2026-11-24
 - Issue: #474. Extends ADR 0011 (#460), which left these commands out.
 
@@ -68,9 +68,10 @@ that way and not marked read-only. The read shape for each request is listed onc
 disagree. A test walks `content get`, `media get`, blueprint `scaffold` and `content create
 --example` output against the printed schemas.
 
-A read-only key's value is ignored: changing a top-level `name`, `documentType` or `parent` in an
-`update` body changes nothing. Renaming goes through `variants[].name` (or `--name` on
-`media update`), and moving through `content move`.
+A top-level read-only key in an `update` body must match the item's current value (#491, ADR 0017):
+a changed `name`, `documentType` or `parent` fails with `invalid_argument` before anything is
+written. Renaming goes through `variants[].name` (or `--name` on `media update`), and moving through
+`content move`. On a `create`, and below the top level, a read-only key's value is ignored.
 
 A body written for one command is not accepted by another just because they look alike. For
 example, `content update` refuses `contentType`: `content get` prints `documentType`, and an update

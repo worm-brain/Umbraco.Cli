@@ -643,6 +643,14 @@ public record UpdateContentRequest
     /// </summary>
     [JsonPropertyName("template")]
     public ContentTemplateReference? Template { get; init; }
+
+    /// <summary>
+    /// The read-only keys the request's body carried, with their values; null when it was not read
+    /// from a body. They are not written: the update is refused when one differs from the item
+    /// (#491, ADR 0017).
+    /// </summary>
+    [JsonIgnore]
+    public JsonObject? ReadOnlyValues { get; init; }
 }
 
 /// <summary>
@@ -1031,6 +1039,14 @@ public record UpdateMediaRequest
     /// <summary>Variants (names) to set; any variant not named keeps its current one.</summary>
     [JsonPropertyName("variants")]
     public IEnumerable<ContentVariant> Variants { get; init; } = [];
+
+    /// <summary>
+    /// The read-only keys the request's body carried, with their values; null when it was not read
+    /// from a body. They are not written: the update is refused when one differs from the item
+    /// (#491, ADR 0017).
+    /// </summary>
+    [JsonIgnore]
+    public JsonObject? ReadOnlyValues { get; init; }
 }
 
 /// <summary>A single media property value (e.g. <c>umbracoFile</c> pointing at a staged temporary file).</summary>

@@ -2539,7 +2539,7 @@ internal sealed class FakeUmbracoManagementClient : IUmbracoManagementClient
     /// <summary>The write mode of the last blueprint update (#242).</summary>
     public WriteMode? LastBlueprintMode { get; private set; }
 
-    public Task<UmbracoResponse<Empty>> UpdateDocumentBlueprintAsync(
+    public Task<UmbracoResponse<JsonNode>> UpdateDocumentBlueprintAsync(
         Guid id,
         UpdateDocumentBlueprintRequest request,
         WriteMode mode = WriteMode.Merge,
@@ -2548,7 +2548,7 @@ internal sealed class FakeUmbracoManagementClient : IUmbracoManagementClient
     {
         LastBlueprintMode = mode;
         BlueprintsUpdated.Add((id, request));
-        return Task.FromResult(UmbracoResponse<Empty>.Success(Empty.Value));
+        return GetDocumentBlueprintAsync(id, ct);
     }
 
     public Task<UmbracoResponse<Empty>> DeleteDocumentBlueprintAsync(

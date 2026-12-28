@@ -572,15 +572,13 @@ public static class UserGroupsCommand
             cmd.Validators.Add(result =>
             {
                 if (
-                    !result.TryGetValue(_documentStart, out var documentStart)
-                    || !result.TryGetValue(_mediaStart, out var mediaStart)
+                    result.GetValue(_documentRoot) == true
+                    && result.GetValue(_documentStart) is not null
                 )
-                    return;
-                if (result.GetValue(_documentRoot) == true && documentStart is not null)
                     result.AddError(
                         $"{_documentRoot.Name} and {_documentStart.Name} cannot be used together."
                     );
-                if (result.GetValue(_mediaRoot) == true && mediaStart is not null)
+                if (result.GetValue(_mediaRoot) == true && result.GetValue(_mediaStart) is not null)
                     result.AddError(
                         $"{_mediaRoot.Name} and {_mediaStart.Name} cannot be used together."
                     );

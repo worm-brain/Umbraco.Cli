@@ -23,12 +23,25 @@ public sealed partial class UmbracoManagementClient
             var media =
                 await GetRawJsonAsync(path, ct) as JsonObject
                 ?? throw new ApiException("The media body was not a JSON object.");
+            var parent = ParentToCompare(request.ReadOnlyValues, () =>
+                MediaParentAsync(id, ct, required: true)
+            );
+            await CheckReadOnlyValuesAsync(
+                request.ReadOnlyValues,
+                media,
+                "mediaType",
+                MediaTypeAliasAsync,
+                parent,
+                DerivedDates(media),
+                MediaRemedies,
+                ct
+            );
 
             // Media values and variants have the document shape, so the content merge applies.
             DocumentUpdateBody.Merge(media, request.Values, request.Variants, mode);
             await SendRawJsonAsync(Method.PUT, path, media, ct);
 
-            var hydrated = await GetMediaByIdAsync(id, ct);
+            var hydrated = await ReadMediaAsync(id, parent, ct);
             return hydrated.IsSuccess && hydrated.Data is { } data
                 ? data
                 : new MediaItemResponse { Id = id };
