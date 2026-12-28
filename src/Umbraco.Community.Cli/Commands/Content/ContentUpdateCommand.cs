@@ -101,11 +101,10 @@ public static class ContentUpdateCommand
                         // No body means a template-only change: an empty request merges as
                         // "change nothing", so only the --template below takes effect.
                         var request = body.HasBody(parseResult)
-                            ? JsonBodyModel.Deserialize<UpdateContentRequest>(
+                            ? ReadRequest(
                                 await body.ReadAsync(parseResult, c),
-                                body.UnknownKeysAllowed(parseResult),
-                                "the content update schema"
-                            ) ?? throw new InvalidInputException("Invalid JSON body.")
+                                body.UnknownKeysAllowed(parseResult)
+                            )
                             : new UpdateContentRequest();
 
                         // --template wins over a template in the body, the way an explicit flag
@@ -129,6 +128,27 @@ public static class ContentUpdateCommand
         );
 
         return cmd;
+    }
+
+    /// <summary>Reads the body into the request, with its read-only keys to compare (#491).</summary>
+    /// <param name="json">The body text.</param>
+    /// <param name="allowUnknownKeys"><c>--allow-unknown-keys</c>.</param>
+    /// <returns>The request.</returns>
+    /// <exception cref="InvalidInputException">The body is not a valid update request.</exception>
+    private static UpdateContentRequest ReadRequest(string json, bool allowUnknownKeys)
+    {
+        var request = JsonBodyModel.Deserialize<UpdateContentRequest>(
+            json,
+            allowUnknownKeys,
+            "the content update schema"
+        ) ?? throw new InvalidInputException("Invalid JSON body.");
+        return request with
+        {
+            ReadOnlyValues = JsonBodyModel.ReadOnlyValues<UpdateContentRequest>(
+                JsonBodyKeys.Parse(json),
+                allowUnknownKeys
+            ),
+        };
     }
 
     /// <summary>

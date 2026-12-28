@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Umbraco.Community.Cli.Client;
@@ -50,6 +51,14 @@ public record UpdateDocumentBlueprintRequest
     /// <summary>The variants to write.</summary>
     [JsonPropertyName("variants")]
     public IEnumerable<ContentVariant> Variants { get; init; } = [];
+
+    /// <summary>
+    /// The read-only keys the request's body carried, with their values; null when it was not read
+    /// from a body. They are not written: the update is refused when one differs from the item
+    /// (#491, ADR 0017).
+    /// </summary>
+    [JsonIgnore]
+    public JsonObject? ReadOnlyValues { get; init; }
 }
 
 /// <summary>

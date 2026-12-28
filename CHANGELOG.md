@@ -44,6 +44,18 @@ section as the GitHub Release notes.
 - `content diff` no longer reports drift for Umbraco 19's label editors (`Umbraco.Label.Text` and
   the other split label aliases), whose values Umbraco does not take.
 - The tool now starts on a machine that has only a newer .NET runtime (such as .NET 11).
+- `content update`, `media update` and `document-blueprint update` now fail with `invalid_argument`
+  when a top-level read-only key in `--json-body` differs from the item (`name`, `documentType`,
+  `mediaType`, `parent`, `updateDate` and the others `get` prints, except `urls`), and write
+  nothing. The message names each key and what to use instead, such as `variants[].name` or
+  `content move`. Such a change used to be ignored while the command reported success. Unchanged
+  `get` output is still accepted, but output read before the item was last saved is not: read the
+  item again, or leave `updateDate` out.
+- `document-blueprint scaffold` leaves out any key `content create` would refuse, so its output
+  stays a valid body on an Umbraco newer than the CLI. `document-blueprint update` accepts a key
+  the blueprint itself has.
+- A `--json-body` for content, media or a blueprint may have a top-level `$schema`, for editor
+  support; it is not sent.
 
 - `create` and `update --json-body` on `document-type`, `media-type`, `member-type`, `data-type`
   and `template` now fail with `invalid_argument` when the body has a key its `--schema` does not
@@ -57,7 +69,7 @@ section as the GitHub Release notes.
   output are still accepted. On these commands `--allow-unknown-keys` ignores the unknown keys
   instead of failing; it cannot send them. Their `--schema` now marks every object
   `additionalProperties: false` and lists the keys `get` prints at each position, marked
-  `"readOnly": true`: they are accepted and ignored.
+  `"readOnly": true`.
 - On all of the commands above, a `--json-body` that repeats a key within one object, at any depth,
   now fails with `invalid_argument` naming each repeated key's JSON path, and sends nothing, with
   or without `--allow-unknown-keys`. The last copy used to win without a word.

@@ -21,26 +21,69 @@ namespace Umbraco.Community.Cli.Infrastructure;
 public static class JsonBodyKeys
 {
     /// <summary>
-    /// Finds every key in <paramref name="body"/> that none of <paramref name="schemas"/> defines
-    /// at its position. An object is checked only where every schema describing it is closed
-    /// (<c>additionalProperties: false</c>); below an open or free-form schema (a property value
-    /// typed as any JSON) nothing is reported.
+    /// Finds every key in <paramref name="body"/> that neither <paramref name="request"/> nor any
+    /// of <paramref name="alsoAccepted"/> defines at its position.
+    /// <para>
+    /// Where the request describes a position, it decides whether the keys there are checked: a
+    /// free-form request value (a property value typed as any JSON) is not, and a closed one
+    /// (<c>additionalProperties: false</c>) is, even if another schema leaves that position open.
+    /// Where only the other schemas describe it, any of them being open means it is not checked.
+    /// An object that allows other keys still has the keys it does define checked below it.
+    /// </para>
     /// </summary>
     /// <param name="body">The <c>--json-body</c>.</param>
-    /// <param name="schemas">
-    /// Whole JSON Schema documents. A <c>$ref</c> is resolved as a JSON Pointer within the document
-    /// it appears in (<c>#/$defs/X</c>, <c>#/properties/values/items</c>). The structure keywords
-    /// followed are <c>$ref</c>, <c>oneOf</c> (one model, optionally or-null), <c>properties</c>,
+    /// <param name="request">
+    /// The request's own schema, a whole JSON Schema document. A <c>$ref</c> is resolved as a JSON
+    /// Pointer within the document it appears in (<c>#/$defs/X</c>,
+    /// <c>#/properties/values/items</c>). The structure keywords followed are <c>$ref</c>,
+    /// <c>oneOf</c> (one model, optionally or-null), <c>properties</c>,
     /// <c>additionalProperties</c> and <c>items</c>, which is all the CLI's schemas use.
     /// </param>
+    /// <param name="alsoAccepted">Further schema documents whose keys are accepted too, such as a read shape.</param>
     /// <returns>
     /// The JSON path of each unknown key in document order (<c>$.allowedTemplates[0].template</c>),
     /// or an empty list when every key is known.
     /// </returns>
-    public static IReadOnlyList<string> FindUnknown(JsonNode body, params JsonNode[] schemas)
+    public static IReadOnlyList<string> FindUnknown(
+        JsonNode body,
+        JsonNode request,
+        params JsonNode[] alsoAccepted
+    ) => [.. Unknown(body, request, alsoAccepted).Select(u => u.Path)];
+
+    /// <summary>
+    /// Removes the keys <see cref="FindUnknown"/> reports, so output printed as a body to send back
+    /// is one the matching command accepts (#488).
+    /// </summary>
+    /// <param name="body">The body; changed in place.</param>
+    /// <param name="request">The schema of the request it is a body for.</param>
+    /// <returns><paramref name="body"/>.</returns>
+    public static JsonNode RemoveUnknown(JsonNode body, JsonNode request)
     {
-        var unknown = new List<string>();
-        Walk(body, [.. schemas.Select(s => new Candidate(s, s))], "$", unknown);
+        foreach (var (parent, key, _) in Unknown(body, request, []))
+            parent.Remove(key);
+        return body;
+    }
+
+    /// <summary>A key no schema defines: the object holding it, its name and its JSON path.</summary>
+    private readonly record struct UnknownKey(JsonObject Parent, string Key, string Path);
+
+    /// <summary>The walk behind <see cref="FindUnknown"/> and <see cref="RemoveUnknown"/>.</summary>
+    private static List<UnknownKey> Unknown(
+        JsonNode body,
+        JsonNode request,
+        JsonNode[] alsoAccepted
+    )
+    {
+        var unknown = new List<UnknownKey>();
+        Walk(
+            body,
+            [
+                new Candidate(request, request, IsRequest: true),
+                .. alsoAccepted.Select(s => new Candidate(s, s, IsRequest: false)),
+            ],
+            "$",
+            unknown
+        );
         return unknown;
     }
 
@@ -243,58 +286,74 @@ public static class JsonBodyKeys
     /// <summary>A schema at some position, with the document its <c>$ref</c>s resolve in.</summary>
     /// <param name="Schema">The schema.</param>
     /// <param name="Document">The whole document.</param>
-    private readonly record struct Candidate(JsonNode Schema, JsonNode Document);
+    /// <param name="IsRequest">Whether it is the request's own schema, which decides what is checked.</param>
+    private readonly record struct Candidate(JsonNode Schema, JsonNode Document, bool IsRequest);
 
     /// <summary>Checks one value against every schema that describes its position.</summary>
     /// <param name="value">The value; null for a JSON null.</param>
     /// <param name="candidates">The schemas describing it.</param>
     /// <param name="path">The value's JSON path.</param>
-    /// <param name="unknown">Collects the unknown keys' paths.</param>
+    /// <param name="unknown">Collects the unknown keys.</param>
     private static void Walk(
         JsonNode? value,
         List<Candidate> candidates,
         string path,
-        List<string> unknown
+        List<UnknownKey> unknown
     )
     {
-        if (value is null or JsonValue)
-            return;
-
-        var resolved = new List<Candidate>(candidates.Count);
-        foreach (var candidate in candidates)
-        {
-            // A boolean schema (true) or a choice of several models says nothing about the keys
-            // here: any of them may be legitimate, so nothing below is reported.
-            if (Resolve(candidate) is not { } schema)
-                return;
-            resolved.Add(schema);
-        }
-
         switch (value)
         {
             case JsonObject obj:
-                if (!resolved.All(IsClosedObject))
+                if (Describing(candidates, "properties") is not { } objects)
                     return;
+                // An object that allows other keys has none to report, but the ones it defines
+                // are still checked below.
+                var own = objects.FindIndex(c => c.IsRequest);
+                var closed = own >= 0 ? IsClosed(objects[own]) : objects.All(IsClosed);
                 foreach (var (key, child) in obj)
                 {
-                    var children = resolved
+                    var children = objects
                         .Where(c => c.Schema["properties"]![key] is not null)
                         .Select(c => c with { Schema = c.Schema["properties"]![key]! })
                         .ToList();
-                    if (children.Count == 0)
-                        unknown.Add(Child(path, key));
-                    else
+                    if (children.Count > 0)
                         Walk(child, children, Child(path, key), unknown);
+                    else if (closed)
+                        unknown.Add(new UnknownKey(obj, key, Child(path, key)));
                 }
                 break;
             case JsonArray array:
-                if (resolved.Any(c => c.Schema["items"] is null))
+                if (Describing(candidates, "items") is not { } arrays)
                     return;
-                var items = resolved.Select(c => c with { Schema = c.Schema["items"]! }).ToList();
+                var items = arrays.Select(c => c with { Schema = c.Schema["items"]! }).ToList();
                 for (var i = 0; i < array.Count; i++)
                     Walk(array[i], items, $"{path}[{i}]", unknown);
                 break;
         }
+    }
+
+    /// <summary>
+    /// The candidates that say what an object or array holds here, resolved; or null when nothing
+    /// below this position is to be checked. One that does not say (a free-form value, a scalar)
+    /// stops the check when it is the request's own, or when the request does not describe this
+    /// position. Beside a request that does say, it is left out: a read shape that has drifted
+    /// must not switch the check off (#487).
+    /// </summary>
+    /// <param name="candidates">The schemas describing the position.</param>
+    /// <param name="keyword"><c>properties</c> for an object, <c>items</c> for an array.</param>
+    /// <returns>The resolved candidates that have the keyword, or null.</returns>
+    private static List<Candidate>? Describing(List<Candidate> candidates, string keyword)
+    {
+        var requestDescribes = candidates.Any(c => c.IsRequest);
+        var describing = new List<Candidate>(candidates.Count);
+        foreach (var candidate in candidates)
+        {
+            if (Resolve(candidate) is { } resolved && resolved.Schema[keyword] is not null)
+                describing.Add(resolved);
+            else if (candidate.IsRequest || !requestDescribes)
+                return null;
+        }
+        return describing;
     }
 
     /// <summary>
@@ -329,16 +388,19 @@ public static class JsonBodyKeys
         }
     }
 
-    /// <summary>Whether a schema lists its keys and allows no others.</summary>
+    /// <summary>Whether an object schema allows no keys but the ones it lists.</summary>
     /// <param name="candidate">A resolved schema.</param>
-    /// <returns>True for a closed object schema.</returns>
-    private static bool IsClosedObject(Candidate candidate) =>
-        candidate.Schema["properties"] is JsonObject
-        && candidate.Schema["additionalProperties"] is JsonValue additional
+    /// <returns>True for <c>additionalProperties: false</c>.</returns>
+    private static bool IsClosed(Candidate candidate) =>
+        candidate.Schema["additionalProperties"] is JsonValue additional
         && additional.TryGetValue<bool>(out var allowed)
         && !allowed;
 
-    /// <summary>Resolves a local JSON Pointer reference (<c>#/a/b</c>) against a document.</summary>
+    /// <summary>
+    /// Resolves a local JSON Pointer reference (<c>#/a/b</c>, RFC 6901) against a document. An
+    /// empty segment is a key: <c>#/</c> is the value of the key <c>""</c>, and <c>#</c> alone is
+    /// the document.
+    /// </summary>
     /// <param name="document">The document.</param>
     /// <param name="reference">The reference.</param>
     /// <returns>The node it points at, or null when it points nowhere.</returns>
@@ -348,7 +410,9 @@ public static class JsonBodyKeys
         foreach (
             var token in reference
                 .TrimStart('#')
-                .Split('/', StringSplitOptions.RemoveEmptyEntries)
+                .Split('/')
+                // What precedes the first slash is not a segment.
+                .Skip(1)
                 .Select(t =>
                     t.Replace("~1", "/", StringComparison.Ordinal)
                         .Replace("~0", "~", StringComparison.Ordinal)

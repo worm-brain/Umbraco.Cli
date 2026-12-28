@@ -328,11 +328,18 @@ reads these bodies into its own request, so such a key used to be dropped withou
 keys `get` prints are accepted where `get` prints them (`content get` for the document bodies,
 `media get` for media), so edited `get` output, a blueprint `scaffold` and `content create
 --example` output all go back as they are. `--schema` lists those keys too, each marked
-`"readOnly": true`: the CLI accepts them and ignores them, so changing one (a top-level `name`,
-`documentType`, `parent`) changes nothing. Rename through `variants[].name` (or `--name` on
-`media update`), and move with `content move`. `--allow-unknown-keys` ignores the unknown keys instead of failing. It cannot
+`"readOnly": true`. `--allow-unknown-keys` ignores the unknown keys instead of failing. It cannot
 send them, because the request has nowhere to put them. A key repeated within one object fails
-with `invalid_argument` too, flag or not.
+with `invalid_argument` too, flag or not. A top-level `$schema` is accepted and not sent, so a body
+can point an editor at the saved `--schema` output.
+
+On an **update**, a top-level read-only key must match the item's current value: a changed `name`,
+`documentType`, `mediaType` or `parent` fails with `invalid_argument` before anything is written,
+flag or not, and the message says what to use instead. Rename through `variants[].name` (or
+`--name` on `media update`), and move with `content move`, `media move` or
+`document-blueprint move`. `updateDate` counts too, so `get` output from before the item was last
+saved is refused: read the item again, or send only the keys you are changing. Read-only keys below
+the top level, and `urls`, are accepted and ignored.
 
 ### Known sharp edges on `content` (Umbraco 17.x)
 
@@ -532,8 +539,9 @@ The `export` / `diff` / `apply` trio has its own section:
 ## `document-blueprint`
 
 Content templates (blueprints) that authors start a new document from, keyed off a document
-type. `get`/`scaffold` return raw JSON (full fidelity); `create` takes flags, a `--json-body`, or
-`--from-document`, and `update` merges like `content update`.
+type. `get` returns raw JSON (full fidelity), and `scaffold` a create body without any key
+`content create` would refuse. `create` takes flags, a `--json-body`, or `--from-document`, and
+`update` merges like `content update`.
 
 ```bash
 umbraco document-blueprint list [--parent <folder>] [--skip <n>] [--take <n>] [--all]   # --parent lists a folder's children
@@ -681,7 +689,7 @@ report success. The read-only keys `get` prints (`id`, and `isDeletable`, `alias
 still goes back as it is. On `update`, a key the item itself has in `get` is accepted too, so a
 newer Umbraco's keys (18's `allowedInLibrary`) round-trip and are sent on unchanged. Values are not
 checked; the server rejects a bad one. For any other key newer than this CLI's schema,
-`--allow-unknown-keys` sends the body unchecked.
+`--allow-unknown-keys` sends the body without that check.
 A key repeated within one object fails with `invalid_argument` too, flag or not.
 
 ## `data-type`

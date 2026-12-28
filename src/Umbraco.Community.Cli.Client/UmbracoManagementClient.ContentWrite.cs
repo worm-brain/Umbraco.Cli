@@ -25,6 +25,19 @@ public sealed partial class UmbracoManagementClient
             var document =
                 await GetRawJsonAsync(path, ct) as JsonObject
                 ?? throw new ApiException("The document body was not a JSON object.");
+            var parent = ParentToCompare(request.ReadOnlyValues, () =>
+                DocumentParentAsync(id, ct, required: true)
+            );
+            await CheckReadOnlyValuesAsync(
+                request.ReadOnlyValues,
+                document,
+                "documentType",
+                DocumentTypeAliasAsync,
+                parent,
+                DerivedContentValues(document),
+                ContentRemedies,
+                ct
+            );
 
             // A culture-less rename on a variant document means the default language, as it
             // does for blueprint update (#264); the merge's guard still refuses it when the
@@ -44,7 +57,7 @@ public sealed partial class UmbracoManagementClient
 
             await SendRawJsonAsync(Method.PUT, path, document, ct);
 
-            var hydrated = await GetContentByIdAsync(id, ct);
+            var hydrated = await ReadContentAsync(id, parent, ct);
             if (hydrated.IsSuccess && hydrated.Data is { } data)
                 return data;
             return new ContentItemResponse { Id = id };

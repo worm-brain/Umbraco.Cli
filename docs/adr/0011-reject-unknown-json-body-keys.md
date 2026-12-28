@@ -71,6 +71,7 @@ The bundled spec is the CLI's, not the site's. A newer Umbraco can add a key the
 know yet, and the CLI must not stand between a caller and that key. `--allow-unknown-keys` on
 those create and update verbs sends the body as it is, unchecked. It needs `--json-body`; given
 without one it is a parse error rather than a silently ignored flag (docs/conventions.md 4.5).
+A key repeated within one object still fails, with or without the flag (ADR 0012 section 4).
 
 ## Consequences
 

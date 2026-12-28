@@ -440,11 +440,17 @@ anything is sent, listing each one's JSON path (`$.variants[0].nmae`). This appl
 `content create` / `update`, `media update` and `document-blueprint create` / `update`. Fix the
 key against `--schema`; don't retry the same body. The keys `get` prints are accepted, so edited
 `content get` or `media get` output, a blueprint `scaffold` and `content create --example` output
-go back as they are. `--schema` marks those keys `"readOnly": true`: they are ignored, so editing
-the top-level `name`, `documentType` or `parent` in a body does nothing. Edit `variants[].name`
-(or pass `--name` to `media update`) to rename, and use `content move` to move. `--allow-unknown-keys` ignores
-unknown keys instead of failing, but it can't send them: these commands read the body into the
-CLI's own request. A key repeated within one object always fails with `invalid_argument`.
+go back as they are. `--schema` marks those keys `"readOnly": true`.
+
+On an update, a top-level read-only key must match the item's current value. Changing `name`,
+`documentType` or `parent` there fails with `invalid_argument` before anything is written, naming
+the key and what to use instead: edit `variants[].name` (or pass `--name` to `media update`) to
+rename, and use `content move` to move. The same goes for `updateDate`, so `get` output read before
+the item was last saved is refused: read it again, or send only the keys you are changing.
+Read-only keys below the top level, and `urls`, are ignored.
+
+`--allow-unknown-keys` ignores unknown keys instead of failing, but it can't send them: these
+commands read the body into the CLI's own request. A key repeated within one object always fails with `invalid_argument`.
 
 See [commands.md](commands.md#property-value-formats-for---json-body) for the value shape each
 property editor expects.
@@ -475,7 +481,8 @@ Fix the key or the nesting against `--schema`; don't retry the same body. The re
 prints (`id`, `isDeletable` and the like) are accepted, so edited `get` output goes back as it is;
 on `update` so is any key the item itself returns, such as Umbraco 18's `allowedInLibrary`. Only if
 you must send a key the CLI's schema lacks and the item does not return, pass
-`--allow-unknown-keys` to send the body unchecked.
+`--allow-unknown-keys` to send the body without that check. A key repeated within one object always
+fails with `invalid_argument`.
 
 A blueprint's scaffold is a valid content body:
 `document-blueprint scaffold <id> | umbraco content create --json-body -` creates a new item from
