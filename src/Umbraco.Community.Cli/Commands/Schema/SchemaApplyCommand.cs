@@ -51,9 +51,11 @@ public static class SchemaApplyCommand
                 + "content of a type, a language's variants and translations, a dictionary item's "
                 + "children, and a template's use of a deleted file.",
         };
+        var crossMajorOpt = CrossMajorSync.CreateOption();
         cmd.Add(snapshotArg);
         cmd.Add(pruneOpt);
         cmd.Add(forceOpt);
+        cmd.Add(crossMajorOpt);
         // --force only overrides the prune's in-use check. Without --prune it would be silently
         // ignored, which reads as "this apply is forced"; refuse it instead.
         cmd.Validators.Add(result =>
@@ -78,10 +80,12 @@ public static class SchemaApplyCommand
                     parseResult,
                     async (ctx, c) =>
                     {
+                        // A dry run only warns, as it marks an in-use prune rather than refusing it.
                         var diff = await SchemaPipeline.DiffAgainstLiveAsync(
                             ctx.Client,
                             parseResult.GetValue(snapshotArg)!,
-                            c
+                            c,
+                            refuseCrossMajor: !ctx.DryRun && !parseResult.GetValue(crossMajorOpt)
                         );
                         if (!diff.IsSuccess)
                             return UmbracoResponse<SchemaApplyResult>.Failure(

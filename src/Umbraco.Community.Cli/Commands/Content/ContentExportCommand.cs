@@ -55,7 +55,16 @@ public static class ContentExportCommand
                 var root = parseResult.GetValue(rootOpt);
                 return executor.RunAsync(
                     parseResult,
-                    (client, c) => ContentExporter.ExportAsync(client, root, c),
+                    async (client, c) =>
+                    {
+                        var snapshot = await ContentExporter.ExportAsync(client, root, c);
+                        // The value shapes are those of the site's Umbraco major (ADR 0016).
+                        if (snapshot.IsSuccess)
+                            snapshot.Data!.UmbracoVersion = CrossMajorSync.HeaderVersion(
+                                await client.GetServerVersionAsync(c)
+                            );
+                        return snapshot;
+                    },
                     (ctx, snapshot) =>
                     {
                         var outFile = parseResult.GetValue(outOpt);

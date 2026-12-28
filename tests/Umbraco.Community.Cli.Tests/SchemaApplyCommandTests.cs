@@ -280,4 +280,101 @@ public class SchemaApplyCommandTests
             File.Delete(path);
         }
     }
+
+    /// <summary>Writes a one-document-type snapshot exported from Umbraco 18.</summary>
+    private static string WriteUmbraco18Snapshot()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"snap-{Guid.NewGuid()}.json");
+        var snap = new SchemaSnapshot
+        {
+            UmbracoVersion = "18.4.0",
+            DocumentTypes =
+            [
+                JsonNode.Parse($$"""{"id":"{{Guid.NewGuid()}}","alias":"blogPost"}""")!,
+            ],
+        };
+        File.WriteAllText(path, snap.ToJson());
+        return path;
+    }
+
+    /// <summary>Runs <paramref name="args"/> with stderr captured, so the warning stays out of the log.</summary>
+    private static async Task<int> RunQuietly(RootCommand root, string args)
+    {
+        var orig = Console.Error;
+        Console.SetError(new StringWriter());
+        try
+        {
+            return await Run(root, args);
+        }
+        finally
+        {
+            Console.SetError(orig);
+        }
+    }
+
+    [Fact]
+    public async Task Apply_SnapshotFromAnotherMajor_IsRefusedAndAppliesNothing()
+    {
+        var path = WriteUmbraco18Snapshot();
+        var fake = new FakeUmbracoManagementClient { ServerVersion = "19.0.0" };
+        var root = BuildRoot(fake, new Prompt(interactive: false, answer: false));
+
+        try
+        {
+            var exit = await RunQuietly(
+                root,
+                $"--host https://x --token t --output json schema apply {path}"
+            );
+
+            Assert.Equal((2, 0), (exit, fake.RawWrites.Count));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Apply_SnapshotFromAnotherMajorWithOverride_Applies()
+    {
+        var path = WriteUmbraco18Snapshot();
+        var fake = new FakeUmbracoManagementClient { ServerVersion = "19.0.0" };
+        var root = BuildRoot(fake, new Prompt(interactive: false, answer: false));
+
+        try
+        {
+            var exit = await RunQuietly(
+                root,
+                $"--host https://x --token t --output json schema apply {path} --allow-cross-major"
+            );
+
+            Assert.Equal((0, 1), (exit, fake.RawWrites.Count));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task Apply_SnapshotFromAnotherMajorDryRun_PreviewsWithoutRefusing()
+    {
+        var path = WriteUmbraco18Snapshot();
+        var fake = new FakeUmbracoManagementClient { ServerVersion = "19.0.0" };
+        var root = BuildRoot(fake, new Prompt(interactive: false, answer: false));
+
+        try
+        {
+            var exit = await RunQuietly(
+                root,
+                $"--host https://x --token t --output json --dry-run schema apply {path}"
+            );
+
+            Assert.Equal(0, exit);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }

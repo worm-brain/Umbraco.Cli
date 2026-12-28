@@ -1425,6 +1425,15 @@
               "type": "guid[]",
               "required": false,
               "hasDefault": false
+            },
+            {
+              "name": "--allow-cross-major",
+              "aliases": [],
+              "description": "Apply a snapshot exported from another Umbraco major. Without it, such an apply is refused: editor aliases and value shapes can differ between majors.",
+              "type": "flag",
+              "required": false,
+              "hasDefault": true,
+              "default": false
             }
           ],
           "commands": [],
@@ -5444,6 +5453,15 @@
               "name": "--force",
               "aliases": [],
               "description": "With --prune, delete them anyway. Umbraco deletes what they take with them: the content of a type, a language's variants and translations, a dictionary item's children, and a template's use of a deleted file.",
+              "type": "flag",
+              "required": false,
+              "hasDefault": true,
+              "default": false
+            },
+            {
+              "name": "--allow-cross-major",
+              "aliases": [],
+              "description": "Apply a snapshot exported from another Umbraco major. Without it, such an apply is refused: editor aliases and value shapes can differ between majors.",
               "type": "flag",
               "required": false,
               "hasDefault": true,

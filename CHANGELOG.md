@@ -19,6 +19,10 @@ section as the GitHub Release notes.
   `documentBlueprintRootAccess`, `documentBlueprintStartNode`) when the server returns them.
 - `user-group create` and `update` take `--has-access-to-invariant-for-variant` to set Umbraco 19's
   per-group invariant editing; on Umbraco 17 and 18 it is refused with `request_rejected`.
+- Schema and content snapshots record the Umbraco version they were exported from
+  (`umbracoVersion`). `schema diff` and `content diff` warn when it is another major than the
+  target's, and `schema apply` and `content apply` refuse such a snapshot unless
+  `--allow-cross-major` is given (`--dry-run` only warns). Older snapshots are not checked.
 
 ### Changed
 
