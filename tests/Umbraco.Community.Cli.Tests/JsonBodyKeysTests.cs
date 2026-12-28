@@ -59,6 +59,45 @@ public class JsonBodyKeysTests
     }
 
     [Fact]
+    public void ShapeOf_KeysTheLiveItemHasAtAnyDepth_AreKnown()
+    {
+        // ADR 0014: the live item's keys count, array items matched by shape rather than index.
+        var live = JsonNode.Parse("""{ "newer": true, "items": [{ "alias": "a", "flag": 1 }] }""")!;
+        var body = JsonNode.Parse(
+            """{ "newer": false, "items": [{ "alias": "b" }, { "alias": "c", "flag": 2 }] }"""
+        )!;
+
+        Assert.Empty(JsonBodyKeys.FindUnknown(body, Request, JsonBodyKeys.ShapeOf(live)));
+    }
+
+    [Fact]
+    public void ShapeOf_KeyTheLiveItemDoesNotHave_IsStillUnknown()
+    {
+        var live = JsonNode.Parse("""{ "newer": true, "items": [{ "alias": "a" }] }""")!;
+        var body = JsonNode.Parse(
+            """{ "newer": true, "items": [{ "alias": "a", "flagz": 1 }] }"""
+        )!;
+
+        Assert.Equal(
+            ["$.items[0].flagz"],
+            JsonBodyKeys.FindUnknown(body, Request, JsonBodyKeys.ShapeOf(live))
+        );
+    }
+
+    [Fact]
+    public void ShapeOf_LiveValueIsNull_DoesNotOpenTheKeysBelowIt()
+    {
+        // A null in the live item says nothing about the keys of an object put there.
+        var live = JsonNode.Parse("""{ "first": null }""")!;
+        var body = JsonNode.Parse("""{ "first": { "alias": "a", "nope": 1 } }""")!;
+
+        Assert.Equal(
+            ["$.first.nope"],
+            JsonBodyKeys.FindUnknown(body, Request, JsonBodyKeys.ShapeOf(live))
+        );
+    }
+
+    [Fact]
     public void FindUnknown_KeysInsideAFreeFormValue_AreNotChecked()
     {
         var body = JsonNode.Parse(

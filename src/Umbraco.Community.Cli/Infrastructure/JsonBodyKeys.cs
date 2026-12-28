@@ -45,6 +45,73 @@ public static class JsonBodyKeys
     }
 
     /// <summary>
+    /// A closed schema document that defines exactly the keys <paramref name="value"/> has, at the
+    /// positions it has them, for <see cref="FindUnknown"/>. Passed beside a request schema, it
+    /// accepts a key the live server returned for the item being updated, so a body read from a
+    /// newer Umbraco than the bundled spec still round-trips (ADR 0011 section 3, ADR 0014).
+    /// Array items are matched by shape, not index: an array's item schema is the union of every
+    /// item's keys, so a body that reorders or adds items is checked the same way.
+    /// </summary>
+    /// <param name="value">The item as the server returned it.</param>
+    /// <returns>The schema document.</returns>
+    public static JsonNode ShapeOf(JsonNode? value)
+    {
+        var shape = new Shape();
+        shape.Add(value);
+        var document = shape.ToSchema();
+        // The shape of a position that defines no keys: closed, and its array items too, however
+        // deep. A scalar or null in the live item contributes nothing below it.
+        document["$defs"] = new JsonObject { ["none"] = new Shape().ToSchema() };
+        return document;
+    }
+
+    /// <summary>The keys seen at one position of a live item, merged across array items.</summary>
+    private sealed class Shape
+    {
+        /// <summary>The object keys seen here, each with the shape of its values.</summary>
+        private readonly Dictionary<string, Shape> _keys = new(StringComparer.Ordinal);
+
+        /// <summary>The shape of the array items seen here; null when no array was.</summary>
+        private Shape? _items;
+
+        /// <summary>Merges a value's keys into this shape.</summary>
+        /// <param name="value">The value; a scalar or null adds nothing.</param>
+        public void Add(JsonNode? value)
+        {
+            switch (value)
+            {
+                case JsonObject obj:
+                    foreach (var (key, child) in obj)
+                    {
+                        if (!_keys.TryGetValue(key, out var shape))
+                            _keys[key] = shape = new Shape();
+                        shape.Add(child);
+                    }
+                    break;
+                case JsonArray array:
+                    _items ??= new Shape();
+                    foreach (var item in array)
+                        _items.Add(item);
+                    break;
+            }
+        }
+
+        /// <summary>The shape as a closed JSON Schema.</summary>
+        /// <returns>The schema; its <c>$ref</c>s resolve in the document <see cref="ShapeOf"/> builds.</returns>
+        public JsonObject ToSchema() =>
+            new()
+            {
+                ["properties"] = new JsonObject(
+                    _keys.Select(k =>
+                        KeyValuePair.Create<string, JsonNode?>(k.Key, k.Value.ToSchema())
+                    )
+                ),
+                ["additionalProperties"] = false,
+                ["items"] = _items?.ToSchema() ?? new JsonObject { ["$ref"] = "#/$defs/none" },
+            };
+    }
+
+    /// <summary>
     /// Parses a <c>--json-body</c>, failing on a key repeated within one object, at any depth.
     /// <see cref="JsonNode.Parse(string, JsonNodeOptions?, JsonDocumentOptions)"/> accepts such a
     /// body but throws an <see cref="ArgumentException"/> on first enumerating the object, which
