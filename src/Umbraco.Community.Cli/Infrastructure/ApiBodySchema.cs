@@ -99,12 +99,22 @@ public static class ApiBodySchema
     /// <param name="kind">The schema kind.</param>
     /// <param name="update">True to check against the update schema, false for create.</param>
     /// <param name="body">The <c>--json-body</c>.</param>
+    /// <param name="live">
+    /// The item being updated, as the server returned it, or null. When given, a key it has at the
+    /// same position is known too, so a key a newer Umbraco added (18's <c>allowedInLibrary</c>)
+    /// round-trips from <c>get</c> without <c>--allow-unknown-keys</c> (ADR 0014).
+    /// </param>
     /// <returns>
     /// The JSON path of each unknown key in document order (<c>$.allowedTemplates[0].template</c>),
     /// or an empty list when every key is known.
     /// </returns>
     /// <exception cref="ArgumentOutOfRangeException">The kind has no raw body for that verb.</exception>
-    public static IReadOnlyList<string> FindUnknownKeys(EntityKind kind, bool update, JsonNode body)
+    public static IReadOnlyList<string> FindUnknownKeys(
+        EntityKind kind,
+        bool update,
+        JsonNode body,
+        JsonNode? live = null
+    )
     {
         // The read-only keys are a second, top-level-only schema beside the request's: each one
         // is accepted (as any value) at the top level and nowhere else.
@@ -116,6 +126,9 @@ public static class ApiBodySchema
             ),
             ["additionalProperties"] = false,
         };
-        return JsonBodyKeys.FindUnknown(body, Documents.Value[ModelFor(kind, update)]!, readOnly);
+        var request = Documents.Value[ModelFor(kind, update)]!;
+        return live is null
+            ? JsonBodyKeys.FindUnknown(body, request, readOnly)
+            : JsonBodyKeys.FindUnknown(body, request, readOnly, JsonBodyKeys.ShapeOf(live));
     }
 }

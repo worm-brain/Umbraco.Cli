@@ -191,4 +191,185 @@ public class Umbraco19WireTests
         var put = handler.BodyOf(HttpMethod.Put, $"/umbraco/management/api/v1/user-group/{Id}")!;
         Assert.True(put["hasAccessToInvariantForVariant"]!.GetValue<bool>());
     }
+
+    // -- user groups: the 19 access fields (ADR 0014) --------------------------
+
+    /// <summary>A raw user group as Umbraco 19 returns it, with the fields the 17 model lacks.</summary>
+    private static readonly string Group19 = $$"""
+        { "id": "{{Id}}", "alias": "editors", "name": "Editors", "sections": [], "languages": [],
+          "fallbackPermissions": [], "permissions": [], "hasAccessToAllLanguages": true,
+          "documentRootAccess": true, "mediaRootAccess": true,
+          "hasAccessToInvariantForVariant": false, "elementRootAccess": true, "elementStartNode": null,
+          "documentBlueprintRootAccess": false,
+          "documentBlueprintStartNode": { "id": "{{Id}}" } }
+        """;
+
+    [Fact]
+    public async Task GetUserGroupByIdAsync_Umbraco19Group_ShowsTheNewerAccessFields()
+    {
+        var handler = new RoutingHandler().When(_ => true, HttpStatusCode.OK, Group19);
+
+        var result = await Wire.Client(handler)
+            .GetUserGroupByIdAsync(Id, TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            ((bool?)false, (bool?)true, (Guid?)null, (bool?)false, (Guid?)Id),
+            (
+                result.Data!.HasAccessToInvariantForVariant,
+                result.Data.ElementRootAccess,
+                result.Data.ElementStartNode,
+                result.Data.DocumentBlueprintRootAccess,
+                result.Data.DocumentBlueprintStartNode
+            )
+        );
+    }
+
+    [Fact]
+    public async Task GetUserGroupByIdAsync_Umbraco17Group_LeavesTheNewerFieldsNull()
+    {
+        var handler = new RoutingHandler().When(
+            _ => true,
+            HttpStatusCode.OK,
+            $$"""{ "id": "{{Id}}", "alias": "editors", "name": "Editors", "permissions": [] }"""
+        );
+
+        var result = await Wire.Client(handler)
+            .GetUserGroupByIdAsync(Id, TestContext.Current.CancellationToken);
+
+        // Null is what the CLI's writers leave out (WhenWritingNull), so 17 shows no such field.
+        Assert.Equal(
+            ((bool?)null, (bool?)null, (bool?)null),
+            (
+                result.Data!.HasAccessToInvariantForVariant,
+                result.Data.ElementRootAccess,
+                result.Data.DocumentBlueprintRootAccess
+            )
+        );
+    }
+
+    [Fact]
+    public async Task GetUserGroupsAsync_Umbraco19Groups_ShowTheNewerAccessFields()
+    {
+        var handler = new RoutingHandler().When(
+            _ => true,
+            HttpStatusCode.OK,
+            $$"""{ "total": 1, "items": [ {{Group19}} ] }"""
+        );
+
+        var result = await Wire.Client(handler)
+            .GetUserGroupsAsync(ct: TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            (1, (bool?)false),
+            (result.Data!.Total, Assert.Single(result.Data.Items).HasAccessToInvariantForVariant)
+        );
+    }
+
+    [Fact]
+    public async Task CreateUserGroupAsync_InvariantForVariantGivenOnUmbraco19_SendsIt()
+    {
+        var handler = Site("19.0.0", Group19);
+
+        await Wire.Client(handler)
+            .CreateUserGroupAsync(
+                new CreateUserGroupRequest
+                {
+                    Alias = "editors",
+                    Name = "Editors",
+                    HasAccessToInvariantForVariant = false,
+                },
+                TestContext.Current.CancellationToken
+            );
+
+        var post = JsonNode.Parse(
+            handler.Recordings.First(r => r.Method == HttpMethod.Post).Body!
+        )!;
+        Assert.False(post["hasAccessToInvariantForVariant"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("17.9.0")]
+    [InlineData("18.4.0")]
+    public async Task CreateUserGroupAsync_InvariantForVariantGivenBefore19_IsRefusedWithoutARequest(
+        string version
+    )
+    {
+        var handler = Site(version);
+
+        var result = await Wire.Client(handler)
+            .CreateUserGroupAsync(
+                new CreateUserGroupRequest
+                {
+                    Alias = "editors",
+                    Name = "Editors",
+                    HasAccessToInvariantForVariant = true,
+                },
+                TestContext.Current.CancellationToken
+            );
+
+        Assert.Equal(
+            (false, FailureCategory.RequestRejected, false),
+            (result.IsSuccess, result.Category, SentMoreThanTheVersionRead(handler))
+        );
+    }
+
+    [Fact]
+    public async Task CreateUserGroupAsync_InvariantForVariantNotGiven_DoesNotReadTheVersion()
+    {
+        var handler = Site("17.9.0");
+
+        await Wire.Client(handler)
+            .CreateUserGroupAsync(
+                new CreateUserGroupRequest { Alias = "editors", Name = "Editors" },
+                TestContext.Current.CancellationToken
+            );
+
+        Assert.DoesNotContain(handler.Recordings, r =>
+            r.Uri.AbsolutePath.EndsWith("/server/information", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public async Task UpdateUserGroupAsync_InvariantForVariantGivenOnUmbraco19_OverridesTheGroupsValue()
+    {
+        var handler = Site("19.0.0", Group19);
+
+        await Wire.Client(handler)
+            .UpdateUserGroupAsync(
+                Id,
+                new UpdateUserGroupRequest
+                {
+                    Alias = "editors",
+                    Name = "Editors",
+                    HasAccessToInvariantForVariant = true,
+                },
+                TestContext.Current.CancellationToken
+            );
+
+        var put = JsonNode.Parse(handler.Recordings.First(r => r.Method == HttpMethod.Put).Body!)!;
+        Assert.True(put["hasAccessToInvariantForVariant"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task UpdateUserGroupAsync_InvariantForVariantGivenOn18_IsRefusedWithoutARequest()
+    {
+        var handler = Site("18.4.0");
+
+        var result = await Wire.Client(handler)
+            .UpdateUserGroupAsync(
+                Id,
+                new UpdateUserGroupRequest
+                {
+                    Alias = "editors",
+                    Name = "Editors",
+                    HasAccessToInvariantForVariant = false,
+                },
+                TestContext.Current.CancellationToken
+            );
+
+        Assert.Equal(
+            (false, FailureCategory.RequestRejected, false),
+            (result.IsSuccess, result.Category, SentMoreThanTheVersionRead(handler))
+        );
+    }
 }

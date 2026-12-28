@@ -87,6 +87,35 @@ public record UserGroupResponse
     [JsonPropertyName("documentPermissions")]
     public IReadOnlyList<DocumentPermission> DocumentPermissions { get; init; } = [];
 
+    /// <summary>
+    /// Umbraco 19+: whether the group can edit invariant properties from a non-default language
+    /// variant (ADR 0014). Null, and left out of the output, on a server that does not return it.
+    /// </summary>
+    [JsonPropertyName("hasAccessToInvariantForVariant")]
+    public bool? HasAccessToInvariantForVariant { get; init; }
+
+    /// <summary>
+    /// Umbraco 18+: whether the group's element start node is the library root. Null on a server
+    /// that does not return it.
+    /// </summary>
+    [JsonPropertyName("elementRootAccess")]
+    public bool? ElementRootAccess { get; init; }
+
+    /// <summary>Umbraco 18+: the element folder the group's library starts at; null for none.</summary>
+    [JsonPropertyName("elementStartNode")]
+    public Guid? ElementStartNode { get; init; }
+
+    /// <summary>
+    /// Umbraco 19+: whether the group's document blueprint start node is the blueprint root. Null
+    /// on a server that does not return it.
+    /// </summary>
+    [JsonPropertyName("documentBlueprintRootAccess")]
+    public bool? DocumentBlueprintRootAccess { get; init; }
+
+    /// <summary>Umbraco 19+: the blueprint folder the group's blueprints start at; null for none.</summary>
+    [JsonPropertyName("documentBlueprintStartNode")]
+    public Guid? DocumentBlueprintStartNode { get; init; }
+
     /// <summary>Whether the group may be deleted (built-in groups cannot).</summary>
     [JsonPropertyName("isDeletable")]
     public bool IsDeletable { get; init; }
@@ -145,6 +174,12 @@ public record CreateUserGroupRequest
 
     /// <summary>The group's granular per-document permissions (#111); empty for none.</summary>
     public IReadOnlyList<DocumentPermission> DocumentPermissions { get; init; } = [];
+
+    /// <summary>
+    /// Umbraco 19+: whether the group can edit invariant properties from a non-default language
+    /// variant; null sends <c>true</c>, the behaviour before 19 (ADR 0013, ADR 0014).
+    /// </summary>
+    public bool? HasAccessToInvariantForVariant { get; init; }
 }
 
 /// <summary>
@@ -197,6 +232,12 @@ public record UpdateUserGroupRequest
     /// applier, say) can never wipe them; the other granular kinds are always kept.
     /// </summary>
     public IReadOnlyList<DocumentPermission>? DocumentPermissions { get; init; }
+
+    /// <summary>
+    /// Umbraco 19+: whether the group can edit invariant properties from a non-default language
+    /// variant; null keeps the group's current value (ADR 0013, ADR 0014).
+    /// </summary>
+    public bool? HasAccessToInvariantForVariant { get; init; }
 }
 
 /// <summary>

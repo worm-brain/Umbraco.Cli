@@ -554,4 +554,62 @@ public class UserAdminCommandTests
                 .Request.DocumentPermissions!.Select(p => p.Document)
         );
     }
+
+    [Fact]
+    public async Task UserGroupsCreate_InvariantForVariantOption_IsPassedThrough()
+    {
+        var fake = new FakeUmbracoManagementClient();
+        var root = BuildRoot(fake, new Prompt(interactive: false, answer: true));
+
+        var exit = await Run(
+            root,
+            $"{Auth} user-group create --alias editors --name Editors "
+                + "--has-access-to-invariant-for-variant false"
+        );
+
+        Assert.Equal(
+            (0, (bool?)false),
+            (exit, Assert.Single(fake.UserGroupsCreated).HasAccessToInvariantForVariant)
+        );
+    }
+
+    [Fact]
+    public async Task UserGroupsCreate_NoInvariantForVariantOption_LeavesItUnset()
+    {
+        var fake = new FakeUmbracoManagementClient();
+        var root = BuildRoot(fake, new Prompt(interactive: false, answer: true));
+
+        var exit = await Run(root, $"{Auth} user-group create --alias editors --name Editors");
+
+        Assert.Equal(
+            (0, (bool?)null),
+            (exit, Assert.Single(fake.UserGroupsCreated).HasAccessToInvariantForVariant)
+        );
+    }
+
+    [Fact]
+    public async Task UserGroupsUpdate_InvariantForVariantOption_IsPassedThrough()
+    {
+        var fake = new FakeUmbracoManagementClient();
+        var id = Guid.NewGuid();
+        fake.UserGroupList.Add(
+            new UserGroupResponse
+            {
+                Id = id,
+                Alias = "editors",
+                Name = "Editors",
+            }
+        );
+        var root = BuildRoot(fake, new Prompt(interactive: false, answer: true));
+
+        var exit = await Run(
+            root,
+            $"{Auth} user-group update {id} --has-access-to-invariant-for-variant true"
+        );
+
+        Assert.Equal(
+            (0, (bool?)true),
+            (exit, Assert.Single(fake.UserGroupsUpdated).Request.HasAccessToInvariantForVariant)
+        );
+    }
 }
