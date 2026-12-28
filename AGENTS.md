@@ -65,7 +65,7 @@ dotnet test                                    # run all tests
 dotnet test --project tests/Umbraco.Community.Cli.Tests --filter-class "*CommandExecutorTests"   # one test class
 dotnet test --project tests/Umbraco.Community.Cli.Tests --filter-method "*RunObject_ApiFailure_WritesErrorAndReturnsOne"  # one test
 dotnet pack Umbraco.Community.Cli.slnx -o artifacts        # build the tool package
-dotnet tool install --global --add-source ./artifacts Umbraco.Community.Cli --prerelease  # install locally to test
+dotnet tool install --global --add-source ./artifacts Umbraco.Community.Cli  # install locally to test
 dotnet tool restore && dotnet csharpier format .   # format (CSharpier, pinned in .config/dotnet-tools.json)
 dotnet run -c Release --project tests/Umbraco.Community.Cli.Benchmarks -- --filter "*"   # benchmarks, see its README
 ```

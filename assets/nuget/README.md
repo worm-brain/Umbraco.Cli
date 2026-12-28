@@ -4,7 +4,7 @@ A command-line tool for [Umbraco CMS](https://umbraco.com/). It talks to Umbraco
 API, so you can manage your site's content, media, document types and more from a terminal, a
 script or a CI pipeline.
 
-> Release candidate. Works with Umbraco 17 and later.
+> Works with Umbraco 17 and later.
 
 ## What it does
 
@@ -20,7 +20,7 @@ script or a CI pipeline.
 You'll need the .NET 10 SDK or later and an Umbraco 17+ site.
 
 ```bash
-dotnet tool install -g Umbraco.Community.Cli --prerelease
+dotnet tool install -g Umbraco.Community.Cli
 ```
 
 That gives you the `umbraco` command.

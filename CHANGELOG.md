@@ -8,6 +8,8 @@ section as the GitHub Release notes.
 
 ## [Unreleased]
 
+## [1.0.0] - 2027-01-01
+
 ### Added
 
 - Umbraco 19 support: the tested range is now Umbraco 17.x-19.x, and `auth doctor` reports 19 as
@@ -26,6 +28,9 @@ section as the GitHub Release notes.
 
 ### Changed
 
+- 1.0.0 is the first stable release: install and update without `--prerelease`. From here the
+  commands, flags, JSON output and exit codes follow semantic versioning, so a breaking change
+  needs a new major version.
 - `update --json-body` on `document-type`, `media-type`, `member-type`, `data-type` and `template`
   now accepts a key the item itself returns, so `get | update --json-body -` round-trips on
   Umbraco 18 and 19 (`allowedInLibrary`) without `--allow-unknown-keys`. Keys neither the schema
@@ -55,7 +60,6 @@ section as the GitHub Release notes.
   the blueprint itself has.
 - A `--json-body` for content, media or a blueprint may have a top-level `$schema`, for editor
   support; it is not sent.
-
 - `create` and `update --json-body` on `document-type`, `media-type`, `member-type`, `data-type`
   and `template` now fail with `invalid_argument` when the body has a key its `--schema` does not
   define, at any depth, listing each key's JSON path, and send nothing. Umbraco used to drop such
