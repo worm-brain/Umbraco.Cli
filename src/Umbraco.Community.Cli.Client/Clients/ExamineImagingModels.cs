@@ -2,12 +2,15 @@ using System.Text.Json.Serialization;
 
 namespace Umbraco.Community.Cli.Client;
 
-// Command-facing records for Examine (indexer/searcher) and imaging (issue #121).
+// Command-facing records for the search indexes (indexer/searcher) and imaging (issue #121).
+// One shape serves Examine (Umbraco 17 and 18) and Umbraco Search (19, ADR 0014): a field one
+// side does not provide is null, and null fields are left out of the output, so the 17/18
+// output is unchanged.
 
-/// <summary>An Examine index (issue #121).</summary>
+/// <summary>A search index: an Examine index on Umbraco 17 and 18, an Umbraco Search index on 19.</summary>
 public record IndexResponse
 {
-    /// <summary>The index name (its key).</summary>
+    /// <summary>The index name (its key); on Umbraco 19 the index alias.</summary>
     [JsonPropertyName("name")]
     public string Name { get; init; } = "";
 
@@ -23,20 +26,24 @@ public record IndexResponse
     [JsonPropertyName("documentCount")]
     public long DocumentCount { get; init; }
 
-    /// <summary>The number of fields in the index.</summary>
+    /// <summary>The number of fields in the index; null on Umbraco 19, which does not report it.</summary>
     [JsonPropertyName("fieldCount")]
-    public int FieldCount { get; init; }
+    public int? FieldCount { get; init; }
 
-    /// <summary>Whether the index can be rebuilt.</summary>
+    /// <summary>Whether the index can be rebuilt; null on Umbraco 19, which does not report it.</summary>
     [JsonPropertyName("canRebuild")]
-    public bool CanRebuild { get; init; }
+    public bool? CanRebuild { get; init; }
 
-    /// <summary>The name of the searcher that reads this index.</summary>
+    /// <summary>The name of the searcher that reads this index; null on Umbraco 19, where the index alias is the searcher's key.</summary>
     [JsonPropertyName("searcherName")]
     public string? SearcherName { get; init; }
+
+    /// <summary>The Umbraco Search provider that holds the index (Umbraco 19 only; null on 17 and 18).</summary>
+    [JsonPropertyName("providerName")]
+    public string? ProviderName { get; init; }
 }
 
-/// <summary>An Examine searcher (issue #121).</summary>
+/// <summary>A searcher: a registered Examine searcher on Umbraco 17 and 18, an index alias on 19.</summary>
 public record SearcherResponse
 {
     /// <summary>The searcher name (its key).</summary>
@@ -47,17 +54,25 @@ public record SearcherResponse
 /// <summary>A single search result from a searcher query (issue #121).</summary>
 public record SearchResultResponse
 {
-    /// <summary>The result document id (Examine ids are strings).</summary>
+    /// <summary>The result document id: an Examine id string on 17 and 18, the item's key (a GUID) on 19.</summary>
     [JsonPropertyName("id")]
     public string Id { get; init; } = "";
 
-    /// <summary>The relevance score.</summary>
+    /// <summary>The relevance score; null on Umbraco 19, which does not return one.</summary>
     [JsonPropertyName("score")]
-    public float Score { get; init; }
+    public float? Score { get; init; }
 
-    /// <summary>The indexed fields returned with the result.</summary>
+    /// <summary>The indexed fields returned with the result; null on Umbraco 19, which returns none.</summary>
     [JsonPropertyName("fields")]
-    public IReadOnlyList<SearchResultField> Fields { get; init; } = [];
+    public IReadOnlyList<SearchResultField>? Fields { get; init; }
+
+    /// <summary>The item's name (Umbraco 19 only; on 17 and 18 it is among the fields).</summary>
+    [JsonPropertyName("name")]
+    public string? Name { get; init; }
+
+    /// <summary>The item's kind, such as <c>Document</c> or <c>Media</c> (Umbraco 19 only).</summary>
+    [JsonPropertyName("objectType")]
+    public string? ObjectType { get; init; }
 }
 
 /// <summary>One field of a search result (issue #121).</summary>

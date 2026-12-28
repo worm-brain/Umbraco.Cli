@@ -20,5 +20,6 @@ something an earlier ADR decided (see [AGENTS.md](../../AGENTS.md)).
 | [0010](0010-external-extension-commands.md) | External extension commands and the guarded API passthrough | Accepted |
 | [0011](0011-reject-unknown-json-body-keys.md) | Reject unknown keys in the schema nouns' --json-body | Accepted; extended by 0012 and 0014 |
 | [0012](0012-reject-unknown-keys-typed-json-body.md) | Reject unknown keys in the typed --json-body commands | Accepted |
-| [0013](0013-support-umbraco-19.md) | Support Umbraco 19 from the 17 client | Accepted; amended by 0014 |
+| [0013](0013-support-umbraco-19.md) | Support Umbraco 19 from the 17 client | Accepted; amended by 0014 and 0015 |
 | [0014](0014-live-keys-and-umbraco-19-user-groups.md) | Accept the keys the live item returns, and expose Umbraco 19 user-group access | Accepted |
+| [0015](0015-umbraco-search-for-indexer-and-searcher.md) | Run the indexer and searcher commands on Umbraco Search for 19 | Accepted |

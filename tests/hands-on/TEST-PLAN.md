@@ -165,6 +165,8 @@ hang ~10 min on `database table is locked`, and scheduled jobs fire late while i
 
 1. `indexer list` (`healthStatus: Healthy`), `indexer rebuild ExternalIndex`.
 2. `searcher query ExternalIndex --term Docker` (or `ExternalSearcher`): the Docker post first.
+   On Umbraco 19 the indexes are Umbraco Search aliases: `indexer rebuild Umb_Content`,
+   `searcher query Umb_PublishedContent --term Docker` (ADR 0015).
 3. `tag list` (16 tags with counts), `--group default`.
 4. `imaging resize-urls $(id '.images[0]') --width 300 --height 200 --mode Crop --format webp` → the URL serves `image/webp`, 300×200.
 
