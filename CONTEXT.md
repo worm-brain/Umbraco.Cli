@@ -34,7 +34,7 @@ and no decisions (those live in `docs/adr/`).
 - **Read-only key** - a key `get` prints that the write does not take, accepted so that edited
   `get` output is a valid body. On a typed body it can be at any position and `--schema` marks it
   `readOnly` (`urls`, `variants[].state`); at the top level of an update it must match the item's
-  current value (`urls` excepted), and elsewhere it is ignored. On a schema-noun body it is
+  current value (`urls` and `updateDate` excepted), and elsewhere it is ignored. On a schema-noun body it is
   top-level only (`id`, `isDeletable`), `--schema` does not list it, and Umbraco ignores it.
 - **Read shape** - the record `get` prints for the item a typed body writes (`content get`,
   `media get`). Its keys are accepted at the same position in the body; one the request does not

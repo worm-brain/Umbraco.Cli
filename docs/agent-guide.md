@@ -445,12 +445,13 @@ go back as they are. `--schema` marks those keys `"readOnly": true`.
 On an update, a top-level read-only key must match the item's current value. Changing `name`,
 `documentType` or `parent` there fails with `invalid_argument` before anything is written, naming
 the key and what to use instead: edit `variants[].name` (or pass `--name` to `media update`) to
-rename, and use `content move` to move. The same goes for `updateDate`, so `get` output read before
-the item was last saved is refused: read it again, or send only the keys you are changing.
-Read-only keys below the top level, and `urls`, are ignored.
+rename, and use `content move` to move. Read-only keys below the top level, `urls` and `updateDate`
+are ignored, so the same `get` output can be applied more than once. It writes the values it holds,
+even if someone has saved the item since: send only the keys you are changing to avoid that.
 
 `--allow-unknown-keys` ignores unknown keys instead of failing, but it can't send them: these
-commands read the body into the CLI's own request. A key repeated within one object always fails with `invalid_argument`.
+commands read the body into the CLI's own request. A key repeated within one object always fails
+with `invalid_argument`.
 
 See [commands.md](commands.md#property-value-formats-for---json-body) for the value shape each
 property editor expects.

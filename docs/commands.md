@@ -337,9 +337,8 @@ On an **update**, a top-level read-only key must match the item's current value:
 `documentType`, `mediaType` or `parent` fails with `invalid_argument` before anything is written,
 flag or not, and the message says what to use instead. Rename through `variants[].name` (or
 `--name` on `media update`), and move with `content move`, `media move` or
-`document-blueprint move`. `updateDate` counts too, so `get` output from before the item was last
-saved is refused: read the item again, or send only the keys you are changing. Read-only keys below
-the top level, and `urls`, are accepted and ignored.
+`document-blueprint move`. Read-only keys below the top level, `urls` and `updateDate` are accepted
+and ignored, so the same `get` output can be applied more than once.
 
 ### Known sharp edges on `content` (Umbraco 17.x)
 

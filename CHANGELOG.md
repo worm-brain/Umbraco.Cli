@@ -46,11 +46,10 @@ section as the GitHub Release notes.
 - The tool now starts on a machine that has only a newer .NET runtime (such as .NET 11).
 - `content update`, `media update` and `document-blueprint update` now fail with `invalid_argument`
   when a top-level read-only key in `--json-body` differs from the item (`name`, `documentType`,
-  `mediaType`, `parent`, `updateDate` and the others `get` prints, except `urls`), and write
+  `mediaType`, `parent` and the others `get` prints, except `urls` and `updateDate`), and write
   nothing. The message names each key and what to use instead, such as `variants[].name` or
   `content move`. Such a change used to be ignored while the command reported success. Unchanged
-  `get` output is still accepted, but output read before the item was last saved is not: read the
-  item again, or leave `updateDate` out.
+  `get` output is still accepted, and the same edited output can be applied again.
 - `document-blueprint scaffold` leaves out any key `content create` would refuse, so its output
   stays a valid body on an Umbraco newer than the CLI. `document-blueprint update` accepts a key
   the blueprint itself has.

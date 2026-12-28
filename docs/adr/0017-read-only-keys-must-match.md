@@ -21,8 +21,8 @@ check used several schemas, one that left a position open switched the check off
 
 It applies to `content update`, `media update` and `document-blueprint update`. A top-level key the
 update does not write (`id`, `name`, `documentType` or `mediaType`, `parent`, `isPublished`,
-`isTrashed`, `flags`, `createDate`, `updateDate`) is compared with the item's current value, as
-`get` prints it. If any differs, the command fails before the PUT with exit `1` and
+`isTrashed`, `flags`, `createDate`) is compared with the item's current value, as `get` prints it.
+If any differs, the command fails before the PUT with exit `1` and
 `invalid_argument`. The message gives each key's JSON path and what to use instead
 (`variants[].name`, `--name`, `content move`). A key the body leaves out is not compared.
 
@@ -31,14 +31,18 @@ update does not write (`id`, `name`, `documentType` or `mediaType`, `parent`, `i
 - **Values are compared by meaning.** Ids match in any GUID format, dates as instants to the
   millisecond, aliases in any case, `flags` in any order, and null matches a missing key. An object
   matches when the keys the body gives do, so a type may be named by its id or alias alone.
-- **Not compared:** `urls`, which is not part of the item and would need its own request, and
+- **`updateDate` is not compared.** Every save moves it, so comparing it would let one saved `get`
+  output be applied only once.
+- **Also not compared:** `urls`, which is not part of the item and would need its own request, and
   read-only keys below the top level (`variants[].state`), which are still ignored.
 - **`--allow-unknown-keys` does not skip it.** The flag is about keys the schema does not define.
-- **A body from before the item was last saved is refused**, because its `updateDate` differs. Read
-  the item again, or leave the key out. A body with only the keys to change is not affected.
 
 Alternative rejected: compare only `name`, the type and `parent`. The rest would still be ignored
 without a word, and `isPublished: true` in particular reads like a request to publish.
+
+Alternative rejected: compare `updateDate` too, which would refuse any body read before the item was
+last saved. It would catch a stale body, but it would also refuse the second run of the same script,
+and the user would have changed nothing.
 
 ### 2. The comparison adds no request
 
@@ -81,5 +85,7 @@ an editor at the saved `--schema` output. It is not sent.
 ## Consequences
 
 - An update body that changes a read-only key, which used to succeed without effect, now fails.
-- Applying one saved `get` output twice fails the second time, on `updateDate`.
+- One saved `get` output can be applied repeatedly.
+- The check is not a concurrency guard: a body read before someone else saved the item still
+  overwrites the values it holds.
 - A key added by a newer Umbraco is missing from `scaffold` output until the CLI knows it.

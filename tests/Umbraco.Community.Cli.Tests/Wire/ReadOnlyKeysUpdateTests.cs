@@ -14,6 +14,7 @@ public sealed class ReadOnlyKeysUpdateTests : IDisposable
     private const string Id = "3f7a8b2e-1234-5678-abcd-ef0123456789";
     private const string TypeId = "44444444-4444-4444-4444-44444444444a";
     private const string ParentId = "55555555-5555-5555-5555-55555555555a";
+    private const string Saved = "2026-02-03T04:05:06.7654321+00:00";
     private const string OtherId = "66666666-6666-6666-6666-66666666666a";
 
     private readonly string _body = Path.Combine(
@@ -29,8 +30,9 @@ public sealed class ReadOnlyKeysUpdateTests : IDisposable
     /// for keys a later Umbraco adds.
     /// </summary>
     /// <param name="typeKey"><c>documentType</c> or <c>mediaType</c>.</param>
+    /// <param name="updateDate">When the item was last saved.</param>
     /// <returns>The JSON body.</returns>
-    private static string Item(string typeKey) => $$"""
+    private static string Item(string typeKey, string updateDate = Saved) => $$"""
         { "id": "{{Id}}", "isTrashed": false, "newer": { "a": 1 },
           "flags": [ { "alias": "Umb.A" }, { "alias": "Umb.B" } ],
           "{{typeKey}}": { "id": "{{TypeId}}", "icon": "icon-home", "collection": null, "newer": 1 },
@@ -38,7 +40,7 @@ public sealed class ReadOnlyKeysUpdateTests : IDisposable
           "variants": [ { "culture": null, "segment": null, "name": "Home", "state": "PublishedPendingChanges",
                           "id": "{{Id}}", "flags": [],
                           "createDate": "2026-01-02T03:04:05.1234567+00:00",
-                          "updateDate": "2026-02-03T04:05:06.7654321+00:00" } ] }
+                          "updateDate": "{{updateDate}}" } ] }
         """;
 
     /// <summary>A site holding one item, under one parent, that accepts the PUT.</summary>
@@ -46,12 +48,14 @@ public sealed class ReadOnlyKeysUpdateTests : IDisposable
     /// <param name="ancestors">The status of the parent read.</param>
     /// <param name="type">The status of the type read, which gives the alias.</param>
     /// <param name="parent">The item's parent id, or null at the root.</param>
+    /// <param name="updateDate">When the item was last saved.</param>
     /// <returns>The handler.</returns>
     private static RoutingHandler Site(
         string noun,
         HttpStatusCode ancestors = HttpStatusCode.OK,
         HttpStatusCode type = HttpStatusCode.OK,
-        string? parent = ParentId
+        string? parent = ParentId,
+        string updateDate = Saved
     )
     {
         bool Get(HttpRequestMessage r, string path) =>
@@ -70,7 +74,7 @@ public sealed class ReadOnlyKeysUpdateTests : IDisposable
             .When(
                 r => Get(r, Id),
                 HttpStatusCode.OK,
-                Item(noun == "media" ? "mediaType" : "documentType")
+                Item(noun == "media" ? "mediaType" : "documentType", updateDate)
             )
             .When(_ => true, HttpStatusCode.OK, "");
     }
@@ -155,12 +159,6 @@ public sealed class ReadOnlyKeysUpdateTests : IDisposable
     [InlineData("content", $$"""{"id":"{{OtherId}}"}""", "$.id", "<id> argument")]
     [InlineData("content", """{"isPublished":false}""", "$.isPublished", "content publish")]
     [InlineData("content", """{"isTrashed":true}""", "$.isTrashed", "content trash")]
-    [InlineData(
-        "content",
-        """{"updateDate":"2026-02-03T04:05:07+00:00"}""",
-        "$.updateDate",
-        "read the item again"
-    )]
     [InlineData("content", """{"flags":[]}""", "$.flags", "read the item again")]
     [InlineData("media", """{"name":"Renamed"}""", "$.name", "--name")]
     [InlineData("media", $$"""{"parent":{"id":"{{OtherId}}"} }""", "$.parent", "media move")]
@@ -209,7 +207,7 @@ public sealed class ReadOnlyKeysUpdateTests : IDisposable
 
     [Theory]
     [InlineData("id in upper case", """{"id":"3F7A8B2E-1234-5678-ABCD-EF0123456789"}""")]
-    [InlineData("date in another offset", """{"updateDate":"2026-02-03T06:05:06.7654321+02:00"}""")]
+    [InlineData("date in another offset", """{"createDate":"2026-01-02T05:04:05.1234567+02:00"}""")]
     [InlineData("date cut to milliseconds", """{"createDate":"2026-01-02T03:04:05.123Z"}""")]
     [InlineData("type by id alone", $$"""{"documentType":{"id":"{{TypeId}}"} }""")]
     [InlineData("type by alias alone", """{"documentType":{"alias":"home"} }""")]
@@ -222,6 +220,25 @@ public sealed class ReadOnlyKeysUpdateTests : IDisposable
         var run = await UpdateAsync(Site("content"), "content", body);
 
         Assert.True(run.Exit == 0, $"{form}: {run.Stderr}");
+    }
+
+    [Theory]
+    [InlineData("content")]
+    [InlineData("media")]
+    public async Task Update_SameBodyAppliedAgainAfterOnlyUpdateDateMovedOn_IsAccepted(string noun)
+    {
+        // Arrange: the first update is what moves the item's updateDate past the body's.
+        var body = (await GetAsync(Site(noun), noun)).ToJsonString();
+        var first = await UpdateAsync(Site(noun), noun, body);
+        var saved = Site(noun, updateDate: "2026-03-04T05:06:07+00:00");
+
+        // Act
+        var second = await UpdateAsync(saved, noun, body);
+
+        // Assert
+        Assert.True(first.Exit == 0, first.Stderr);
+        Assert.True(second.Exit == 0, second.Stderr);
+        Assert.True(Outcome(second).Put, "the second update did not write");
     }
 
     [Fact]

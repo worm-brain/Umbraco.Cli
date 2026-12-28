@@ -82,11 +82,12 @@ public static class JsonBodySchema
 
     /// <summary>
     /// Whether a top-level read-only key of an update body is compared with the item. <c>urls</c>
-    /// is not: it is no part of the item, and comparing it would take a request of its own.
+    /// is not: it is no part of the item, and comparing it would take a request of its own. Nor is
+    /// <c>updateDate</c>: every save moves it, so a saved body could be applied only once.
     /// </summary>
     /// <param name="key">The key.</param>
     /// <returns>True when its value must match.</returns>
-    internal static bool IsCompared(string key) => key != "urls";
+    internal static bool IsCompared(string key) => key is not ("urls" or "updateDate");
 
     /// <summary>
     /// Builds the JSON Schema node for <typeparamref name="TBody"/>.

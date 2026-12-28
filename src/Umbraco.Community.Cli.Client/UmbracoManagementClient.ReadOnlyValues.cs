@@ -125,7 +125,6 @@ public sealed partial class UmbracoManagementClient
         {
             ["createDate"] = FirstVariant(item)?["createDate"]?.DeepClone()
                 ?? JsonValue.Create(default(DateTimeOffset).ToString("O")),
-            ["updateDate"] = FirstVariant(item)?["updateDate"]?.DeepClone(),
         };
 
     /// <summary>What <c>content get</c> derives for a document: its dates and publication state.</summary>
