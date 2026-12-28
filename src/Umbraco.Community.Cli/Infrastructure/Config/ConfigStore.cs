@@ -298,14 +298,12 @@ public sealed class ConfigStore
             ConfigFile file;
             if (doc.RootElement.TryGetProperty("profiles", out _))
             {
-                file =
-                    JsonSerializer.Deserialize(json, ConfigJsonContext.Default.ConfigFile)
+                file = JsonSerializer.Deserialize(json, ConfigJsonContext.Default.ConfigFile)
                     ?? new ConfigFile();
             }
             else
             {
-                var flat =
-                    JsonSerializer.Deserialize(json, ConfigJsonContext.Default.CliConfig)
+                var flat = JsonSerializer.Deserialize(json, ConfigJsonContext.Default.CliConfig)
                     ?? new CliConfig();
                 file = new ConfigFile
                 {

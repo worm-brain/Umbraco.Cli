@@ -47,15 +47,13 @@ public static class MediaUpdateCommand
                 + "Anything absent from the body is cleared - the uploaded file included.",
         };
         // Replacing drops whatever is not given, which the CLI cannot restore (docs/conventions.md 5.2).
-        cmd.DestructiveWith(
-            replaceOpt,
-            _ =>
-                "Replace this media item's values and variants, clearing anything the body leaves out (the file included)?"
+        cmd.DestructiveWith(replaceOpt, _ =>
+            "Replace this media item's values and variants, clearing anything the body leaves out (the file included)?"
         );
         var body = new JsonBodyOption(
             "Path to a JSON file (or - for stdin) with values and variants to merge; --name and "
                 + "--value are applied on top of it."
-        );
+        ).WithAllowUnknownKeys(typed: true);
         cmd.Add(idArg);
         cmd.Add(nameOpt);
         cmd.Add(valueOpt);
@@ -109,8 +107,10 @@ public static class MediaUpdateCommand
                     async (client, c) =>
                     {
                         var request = body.HasBody(parseResult)
-                            ? JsonSerializer.Deserialize<UpdateMediaRequest>(
-                                await body.ReadAsync(parseResult, c)
+                            ? JsonBodyModel.Deserialize<UpdateMediaRequest>(
+                                await body.ReadAsync(parseResult, c),
+                                body.UnknownKeysAllowed(parseResult),
+                                "the media update schema"
                             ) ?? throw new InvalidInputException("Invalid JSON body.")
                             : new UpdateMediaRequest();
 

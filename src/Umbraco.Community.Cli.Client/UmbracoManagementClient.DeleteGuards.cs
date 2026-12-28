@@ -14,48 +14,40 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<int>> CountMembersInGroupAsync(
         Guid memberGroupId,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // filter/member filters by group NAME (#184), so read the group first.
-                var group = await _api
-                    .Umbraco.Management.Api.V1.MemberGroup[memberGroupId]
-                    .GetAsync(cancellationToken: ct);
-                var paged = await _api.Umbraco.Management.Api.V1.Filter.Member.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.MemberGroupName = group?.Name;
-                        c.QueryParameters.Take = 1;
-                    },
-                    ct
-                );
-                return (int)(paged?.Total ?? 0);
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // filter/member filters by group NAME (#184), so read the group first.
+            var group = await _api
+                .Umbraco.Management.Api.V1.MemberGroup[memberGroupId]
+                .GetAsync(cancellationToken: ct);
+            var paged = await _api.Umbraco.Management.Api.V1.Filter.Member.GetAsync(
+                c =>
+                {
+                    c.QueryParameters.MemberGroupName = group?.Name;
+                    c.QueryParameters.Take = 1;
+                },
+                ct
+            );
+            return (int)(paged?.Total ?? 0);
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<int>> CountUsersInGroupAsync(
         Guid userGroupId,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // One item is enough: only the page's total is read.
-                var paged = await _api.Umbraco.Management.Api.V1.Filter.User.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.UserGroupIds = [userGroupId];
-                        c.QueryParameters.Take = 1;
-                    },
-                    ct
-                );
-                return (int)(paged?.Total ?? 0);
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // One item is enough: only the page's total is read.
+            var paged = await _api.Umbraco.Management.Api.V1.Filter.User.GetAsync(
+                c =>
+                {
+                    c.QueryParameters.UserGroupIds = [userGroupId];
+                    c.QueryParameters.Take = 1;
+                },
+                ct
+            );
+            return (int)(paged?.Total ?? 0);
+        });
 
     /// <inheritdoc />
     public async Task<

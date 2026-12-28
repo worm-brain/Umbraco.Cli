@@ -27,7 +27,7 @@ public static class VersionSupport
     public const int MinMajor = 17;
 
     /// <summary>The newest tested Umbraco major.</summary>
-    public const int MaxMajor = 18;
+    public const int MaxMajor = 19;
 
     /// <summary>The range as people read it, e.g. <c>17.x-18.x</c>.</summary>
     public static string Range =>
@@ -39,13 +39,25 @@ public static class VersionSupport
     /// </summary>
     /// <param name="serverVersion">The connected server's version, or null when unknown.</param>
     /// <returns>Whether the version's major is in range, or <see cref="VersionFit.Unknown"/> when it cannot be read.</returns>
-    public static VersionFit Check(string? serverVersion)
+    public static VersionFit Check(string? serverVersion) =>
+        MajorOf(serverVersion) switch
+        {
+            null => VersionFit.Unknown,
+            >= MinMajor and <= MaxMajor => VersionFit.Supported,
+            _ => VersionFit.Unsupported,
+        };
+
+    /// <summary>
+    /// The major of a version as <c>server/information</c> reports it (<c>19.0.0+06aa5d9</c> is
+    /// 19), for the few calls whose request differs by major (ADR 0013).
+    /// </summary>
+    /// <param name="serverVersion">The connected server's version, or null when unknown.</param>
+    /// <returns>The major, or null when the version is missing or cannot be read.</returns>
+    public static int? MajorOf(string? serverVersion)
     {
         // Only the major matters, so read the digits before the first '.', '-' or '+'.
         var majorText = serverVersion?.Trim().Split('.', '-', '+')[0];
-        if (!int.TryParse(majorText, out var major))
-            return VersionFit.Unknown;
-        return major is >= MinMajor and <= MaxMajor ? VersionFit.Supported : VersionFit.Unsupported;
+        return int.TryParse(majorText, out var major) ? major : null;
     }
 
     /// <summary>

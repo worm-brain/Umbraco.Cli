@@ -61,7 +61,7 @@ public class ParseErrorReporterTests
         var stderr = CaptureErr(() => ParseErrorReporter.Report(parsed, options));
 
         // The whole point: this parses. Before, stderr was prose and stdout was 27 lines of help.
-        var root2 = JsonDocument.Parse(stderr).RootElement;
+        var root2 = JsonElement.Parse(stderr);
         Assert.Equal("error", root2.GetProperty("status").GetString());
         Assert.Equal(1, root2.GetProperty("exitCode").GetInt32());
         Assert.Contains("notAGuid", root2.GetProperty("message").GetString());
@@ -77,7 +77,7 @@ public class ParseErrorReporterTests
 
         var stderr = CaptureErr(() => ParseErrorReporter.Report(parsed, options));
 
-        var envelope = JsonDocument.Parse(stderr).RootElement;
+        var envelope = JsonElement.Parse(stderr);
         Assert.Equal("invalid_argument", envelope.GetProperty("category").GetString());
     }
 
@@ -90,10 +90,7 @@ public class ParseErrorReporterTests
         var stderr = CaptureErr(() => ParseErrorReporter.Report(parsed, options));
 
         // The help text is no longer dumped to stdout, so the envelope has to point at it.
-        Assert.Contains(
-            "--help",
-            JsonDocument.Parse(stderr).RootElement.GetProperty("message").GetString()
-        );
+        Assert.Contains("--help", JsonElement.Parse(stderr).GetProperty("message").GetString());
     }
 
     [Fact]

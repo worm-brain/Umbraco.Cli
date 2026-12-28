@@ -25,33 +25,29 @@ public sealed partial class UmbracoManagementClient
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.Webhook.Events.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Skip = skip;
-                        c.QueryParameters.Take = take;
-                    },
-                    ct
-                );
-                return new PagedResponse<WebhookEvent>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.Webhook.Events.GetAsync(
+                c =>
                 {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = (paged?.Items ?? [])
-                        .Select(e => new WebhookEvent
-                        {
-                            EventName = e.EventName ?? "",
-                            EventType = e.EventType,
-                            Alias = e.Alias,
-                        })
-                        .ToList(),
-                };
-            }
-        );
+                    c.QueryParameters.Skip = skip;
+                    c.QueryParameters.Take = take;
+                },
+                ct
+            );
+            return new PagedResponse<WebhookEvent>
+            {
+                Total = (int)(paged?.Total ?? 0),
+                Items = (paged?.Items ?? [])
+                    .Select(e => new WebhookEvent
+                    {
+                        EventName = e.EventName ?? "",
+                        EventType = e.EventType,
+                        Alias = e.Alias,
+                    })
+                    .ToList(),
+            };
+        });
 
     /// <summary>
     /// Refuses a webhook create whose events include an alias the instance does not know. Matching

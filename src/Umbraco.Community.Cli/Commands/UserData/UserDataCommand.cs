@@ -178,8 +178,7 @@ public static class UserDataCommand
                                 {
                                     Key = key,
                                     Group = parseResult.GetValue(groupOpt) ?? current.Data!.Group,
-                                    Identifier =
-                                        parseResult.GetValue(identifierOpt)
+                                    Identifier = parseResult.GetValue(identifierOpt)
                                         ?? current.Data!.Identifier,
                                     Value = parseResult.GetValue(valueOpt) ?? current.Data!.Value,
                                 },

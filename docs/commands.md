@@ -189,7 +189,7 @@ umbraco auth profile use <profile>             # make a profile the default
 authentication, resolved identity, instance version, supported version), reports each as
 `pass`/`fail`/`warn`/`skip` with a remediation hint, and exits `1` if any check hard-fails
 (warnings do not fail the run). The supported-version check warns, naming both versions, when the
-instance's Umbraco major is outside the range this build was tested against (currently 17.x-18.x).
+instance's Umbraco major is outside the range this build was tested against (currently 17.x-19.x).
 Last, for each extension command the site's packages declare (`commandTool`, see
 [Declaring CLI support in your package](extensions.md)), it passes when `umbraco-<noun>` is on
 PATH and warns with the `dotnet tool install` line when it isn't.
@@ -221,9 +221,9 @@ umbraco content tree [--parent <id>] [--recursive] [--depth <n>]   # flat walk; 
 umbraco content find --name <text> | --path <a/b/c> [--parent <id>] # locate by name (server search) or by name path
 umbraco content get <id>                                   # every field of GET /document/{id} (documentType, values, variants, schedule dates, isTrashed, flags) plus name, parent, urls
 umbraco content create --document-type <alias> --name <name> [--culture <code>] [--parent <id>] [--id <guid>] [--template <alias|id>]   # no --culture on a variant type: the default language
-umbraco content create --json-body <file> [--id <guid>] [--template <alias|id>]   # the body carries type, name, parent and culture
+umbraco content create --json-body <file> [--id <guid>] [--template <alias|id>] [--allow-unknown-keys]   # the body carries type, name, parent and culture
 umbraco content create --example --document-type <alias> [--name <name>] [--culture <code>]   # prints a create body with a value per property; needs a host
-umbraco content update <id> [--json-body <file>] [--replace] [--template <alias|id>]   # merges by default; --replace needs --yes
+umbraco content update <id> [--json-body <file>] [--replace] [--template <alias|id>] [--allow-unknown-keys]   # merges by default; --replace needs --yes
 umbraco content delete <id>                                # permanent; needs --yes non-interactively
 umbraco content publish <id> [--culture <csv>] [--publish-at <ts>] [--unpublish-at <ts>]   # ISO 8601 to schedule; no --culture publishes every culture the item has
 umbraco content unpublish <id> [--culture <csv>]          # takes offline; needs --yes; no --culture = every culture; data.cultures lists the ones that were live (null if invariant)
@@ -239,7 +239,7 @@ umbraco content copy <id> [--parent <id>] [--include-descendants] [--relate]   #
 umbraco content publish-descendants <id> [--culture <csv>] [--include-unpublished] [--wait]   # --wait polls to completion
 umbraco content export [--root <id>] [--out <file>]        # dump subtree/site to a snapshot
 umbraco content diff <snapshot>                            # diff a snapshot vs live (read-only)
-umbraco content apply <snapshot> [--no-state] [--prune [--exclude-type <alias|id>]... [--exclude-root <id>]...] [--dry-run]   # reconcile bodies + publish state; --prune deletes, needs --yes
+umbraco content apply <snapshot> [--no-state] [--prune [--exclude-type <alias|id>]... [--exclude-root <id>]...] [--allow-cross-major] [--dry-run]   # reconcile bodies + publish state; --prune deletes, needs --yes
 
 # Bulk ops over many ids (from --file or stdin), with a per-item results array:
 umbraco content bulk delete [--file ids.txt]               # permanent; needs --yes
@@ -319,6 +319,21 @@ To change only the template, pass `--template` on its own - no body is needed, a
 is left as it is: `umbraco content update <id> --template blogPost`. (`--replace` still needs a
 body, since an empty one would clear every value.)
 
+### Unknown keys in a content, media or blueprint body
+
+`content create` / `update`, `media update` and `document-blueprint create` / `update` refuse a
+body key that their `--schema` does not define, at any depth (`$.valuez`,
+`$.variants[0].nmae`): exit 1, `invalid_argument`, every such path listed, nothing sent. The CLI
+reads these bodies into its own request, so such a key used to be dropped without a word. The
+keys `get` prints are accepted where `get` prints them (`content get` for the document bodies,
+`media get` for media), so edited `get` output, a blueprint `scaffold` and `content create
+--example` output all go back as they are. `--schema` lists those keys too, each marked
+`"readOnly": true`: the CLI accepts them and ignores them, so changing one (a top-level `name`,
+`documentType`, `parent`) changes nothing. Rename through `variants[].name` (or `--name` on
+`media update`), and move with `content move`. `--allow-unknown-keys` ignores the unknown keys instead of failing. It cannot
+send them, because the request has nowhere to put them. A key repeated within one object fails
+with `invalid_argument` too, flag or not.
+
 ### Known sharp edges on `content` (Umbraco 17.x)
 
 These come from the Management API itself.
@@ -375,7 +390,7 @@ caller need not choose), `--example` writes a fresh GUID, so it can be sent as i
 `<...>` placeholders (`<media id>`, `<document id>`) name an item only you know: `content create`
 refuses the body, naming the property, until you replace them or remove the entry.
 
-The table is the one `--example` uses (Umbraco 17.7.0):
+The table is the one `--example` uses (Umbraco 17.7.0; the editors marked 19+ on 19.0.0):
 
 | Editor | `editorAlias` | `value` shape |
 |---|---|---|
@@ -389,6 +404,9 @@ The table is the one `--example` uses (Umbraco 17.7.0):
 | Numeric | `Umbraco.Integer` | `5` |
 | True/false | `Umbraco.TrueFalse` | `true` |
 | Content picker | `Umbraco.ContentPicker` | `"<document id>"` |
+| Single media picker (19+) | `Umbraco.MediaPicker.Single` | `[{"key":"<new guid>","mediaKey":"<media id>","mediaTypeAlias":"Image","crops":[],"focalPoint":null}]` |
+| Single select dropdown (19+) | `Umbraco.DropDown.Single` | `["News"]` |
+| Range slider (19+) | `Umbraco.Slider.Range` | `{"from":10,"to":20}` |
 | Block List | `Umbraco.BlockList` | an object: see [Block List and Block Grid](#block-list-and-block-grid) |
 | Block Grid | `Umbraco.BlockGrid` | an object: see [Block List and Block Grid](#block-list-and-block-grid) |
 
@@ -522,8 +540,8 @@ umbraco document-blueprint list [--parent <folder>] [--skip <n>] [--take <n>] [-
 umbraco document-blueprint get <id>                        # raw JSON (full fidelity) plus top-level name and parent
 umbraco document-blueprint scaffold <id>                   # pre-filled create body; pipe it into content create --json-body -
 umbraco document-blueprint create --document-type <alias|id> --name <name> [--culture <code>] [--parent <folder>] [--id <guid>]
-umbraco document-blueprint create --json-body <file>        # the whole request; --schema prints its JSON Schema
-umbraco document-blueprint update <id> [--name <name> [--culture <code>]] [--json-body <file>] [--replace]   # merges; --replace needs --yes
+umbraco document-blueprint create --json-body <file> [--allow-unknown-keys]   # the whole request; --schema prints its JSON Schema
+umbraco document-blueprint update <id> [--name <name> [--culture <code>]] [--json-body <file>] [--replace] [--allow-unknown-keys]   # merges; --replace needs --yes
 umbraco document-blueprint delete <id>                     # needs --yes non-interactively
 umbraco document-blueprint create --from-document <id> --name <name> [--parent <folder>] [--id <guid>]   # copies a document; --name applies to every culture
 umbraco document-blueprint move <id> [--parent <folder>]   # omit --parent to move to the root; --target works too
@@ -543,7 +561,7 @@ umbraco media tree [--parent <id>] [--recursive] [--depth <n>]   # flat walk; ea
 umbraco media find --name <text> | --path <a/b/c> [--parent <id>] # locate by name (server search) or by name path
 umbraco media get <id>                                     # includes urls[] and file metadata in values[]; mediaType.alias is the real alias
 umbraco media upload <file> [--parent <id>] [--name <name>] [--media-type <id|alias|name>] [--id <guid>] [--value alias=value]...  # staged via temporary-file
-umbraco media update <id> [--name <name>] [--value alias=value]... [--json-body <file>] [--replace]   # merged like content update; the file is kept
+umbraco media update <id> [--name <name>] [--value alias=value]... [--json-body <file>] [--replace] [--allow-unknown-keys]   # merged like content update; the file is kept
 # --id keeps the item's GUID across instances (content references media by id);
 # --value sets other properties, e.g. a custom media type's required fields
 umbraco media delete <id>                                  # permanent; needs --yes
@@ -612,8 +630,8 @@ umbraco media apply ./media-snapshot --prune --yes         # also trash what the
 umbraco media-type list
 umbraco media-type get <id|alias|name>                   # the full Management API body: properties, groups, allowed children
 umbraco media-type create --name <name> --alias <alias> [--icon <alias>] [--is-element] [--allow-at-root]
-umbraco media-type create --json-body <file> [--id <guid>]
-umbraco media-type update <id|alias|name> --json-body <file> [--replace]   # merged into the type; --replace needs --yes
+umbraco media-type create --json-body <file> [--id <guid>] [--allow-unknown-keys]
+umbraco media-type update <id|alias|name> --json-body <file> [--replace] [--allow-unknown-keys]   # merged into the type; --replace needs --yes
 umbraco media-type create --schema | --example            # the body's JSON Schema (offline), or a real media type (needs a host)
 umbraco media-type delete <id|alias|name> [--force]                # deletes every media item of the type too; refused while items (recycle bin included) or compositions use it unless --force; --yes non-interactively
 ```
@@ -624,8 +642,8 @@ umbraco media-type delete <id|alias|name> [--force]                # deletes eve
 umbraco document-type list
 umbraco document-type get <alias|id>                       # the full Management API body - a valid update --json-body
 umbraco document-type create --name <name> --alias <alias> [--icon <alias>] [--is-element] [--allow-at-root] [--description <text>] [--id <guid>]
-umbraco document-type create --json-body <file> [--id <guid>]  # full Management API body: properties, groups, compositions; returns the saved type, as get prints it
-umbraco document-type update <alias|id> --json-body <file> [--replace]   # merged into the type; --replace sends the whole type and needs --yes
+umbraco document-type create --json-body <file> [--id <guid>] [--allow-unknown-keys]  # full Management API body: properties, groups, compositions; returns the saved type, as get prints it
+umbraco document-type update <alias|id> --json-body <file> [--replace] [--allow-unknown-keys]   # merged into the type; --replace sends the whole type and needs --yes
 umbraco document-type create --schema                      # the create body's JSON Schema, from the Management API spec (offline)
 umbraco document-type create --example                     # a real document type (a minimal one on an empty site) to start from (needs a host)
 umbraco document-type delete <id|alias> [--force]                # deletes every document of the type too; refused while documents (recycle bin included) or compositions use it, or for an element type, unless --force; --yes non-interactively
@@ -655,15 +673,26 @@ an `id` in the body. On a site with no document types yet, `--example` prints a 
 rather than failing. The same applies to `data-type`, `media-type`, `member-type` and
 `template`. All take the alias (or name) or the id.
 
+A body key the schema does not define fails the command before anything is sent: exit 1,
+`invalid_argument`, and the JSON path of every such key, at any depth
+(`$.allowedTemplates[0].template`, `$.allowedTemplatez`). Umbraco would otherwise ignore the key and
+report success. The read-only keys `get` prints (`id`, and `isDeletable`, `aliasCanBeChanged`,
+`canIgnoreStartNodes` or `masterTemplate` where the kind has them) are accepted, so `get` output
+still goes back as it is. On `update`, a key the item itself has in `get` is accepted too, so a
+newer Umbraco's keys (18's `allowedInLibrary`) round-trip and are sent on unchanged. Values are not
+checked; the server rejects a bad one. For any other key newer than this CLI's schema,
+`--allow-unknown-keys` sends the body unchecked.
+A key repeated within one object fails with `invalid_argument` too, flag or not.
+
 ## `data-type`
 
 ```bash
 umbraco data-type list [--parent <folder>]                # includes editorAlias (one read per 40 items) and the folder as parent
 umbraco data-type get <name|id>                           # by NAME (a data type has no alias); the full body, configuration included
 umbraco data-type create --name <name> --editor-alias <alias> --editor-ui-alias <alias>
-umbraco data-type create --json-body <file> [--id <guid>]  # full body, including the editor's `values` configuration; returns the saved data type, as get prints it
+umbraco data-type create --json-body <file> [--id <guid>] [--allow-unknown-keys]  # full body, including the editor's `values` configuration; returns the saved data type, as get prints it
 umbraco data-type update <name|id> [--name <name>] [--editor-alias <alias>] [--editor-ui-alias <alias>]
-umbraco data-type update <name|id> --json-body <file> [--replace]   # merged; the only way to set `values`; --replace needs --yes
+umbraco data-type update <name|id> --json-body <file> [--replace] [--allow-unknown-keys]   # merged; the only way to set `values`; --replace needs --yes
 umbraco data-type create --schema | --example             # the body's JSON Schema (offline), or a real data type (needs a host)
 umbraco data-type delete <id|name> [--force]                  # refused while in use unless --force (deletes the properties and their values); --yes non-interactively
 umbraco data-type is-used <id|name>                       # whether any content type uses it
@@ -719,7 +748,7 @@ umbraco template list                                     # every template, nest
 umbraco template get <id|alias>                          # includes the view `content`
 umbraco template create --name <name> --alias <alias> [--content <razor> | --content-file <file>]
 umbraco template update <id|alias> [--name <name>] [--alias <alias>] [--content <razor> | --content-file <file>]   # omitted fields are kept
-umbraco template update <id|alias> --json-body <file> [--replace]   # the body `template get` prints, merged; --replace needs --yes
+umbraco template update <id|alias> --json-body <file> [--replace] [--allow-unknown-keys]   # the body `template get` prints, merged; --replace needs --yes
 umbraco template delete <id|alias> [--force]              # refused while a document type allows or defaults to it unless --force; --yes non-interactively
 ```
 
@@ -750,9 +779,9 @@ alias + culture + segment, so setting one does not clear the rest. Two exception
 umbraco member-type list
 umbraco member-type get <id|alias>                       # the full body, properties and groups included
 umbraco member-type create --name <name> --alias <alias> [--icon <alias>]
-umbraco member-type create --json-body <file> [--id <guid>]
+umbraco member-type create --json-body <file> [--id <guid>] [--allow-unknown-keys]
 umbraco member-type update <id|alias> [--name <name>] [--alias <alias>] [--description <desc>] [--icon <alias>]
-umbraco member-type update <id|alias> --json-body <file> [--replace]   # merged into the type; --replace needs --yes
+umbraco member-type update <id|alias> --json-body <file> [--replace] [--allow-unknown-keys]   # merged into the type; --replace needs --yes
 umbraco member-type delete <id|alias> [--force]               # refused while it has members unless --force (deletes them); --yes non-interactively
 ```
 
@@ -803,9 +832,9 @@ the invite is refused and no user is created. `--username` defaults to the email
 
 ```bash
 umbraco user-group list
-umbraco user-group get <id|alias|name>                    # includes documentPermissions: [{document, verbs}]
-umbraco user-group create --alias <alias> --name <name> [--icon <alias>] [--description <text>] [--section <alias>]... [--culture <iso>]... [--fallback-permission <perm>]... [--has-access-to-all-languages] [--document-root-access | --document-start-node <id>] [--media-root-access | --media-start-node <id>] [--document-permission <id>=<verb>,<verb>]... [--id <guid>]
-umbraco user-group update <id|alias|name> [--alias <alias>] [--name <name>] [--icon <alias>] [--description <text>] [--section <alias>]... [--culture <iso>]... [--fallback-permission <perm>]... [--has-access-to-all-languages] [--document-root-access | --document-start-node <id>] [--media-root-access | --media-start-node <id>] [--document-permission <id>=<verb>,<verb>]...
+umbraco user-group get <id|alias|name>                    # includes documentPermissions: [{document, verbs}], and the 18/19 access fields
+umbraco user-group create --alias <alias> --name <name> [--icon <alias>] [--description <text>] [--section <alias>]... [--culture <iso>]... [--fallback-permission <perm>]... [--has-access-to-all-languages] [--document-root-access | --document-start-node <id>] [--media-root-access | --media-start-node <id>] [--document-permission <id>=<verb>,<verb>]... [--has-access-to-invariant-for-variant] [--id <guid>]
+umbraco user-group update <id|alias|name> [--alias <alias>] [--name <name>] [--icon <alias>] [--description <text>] [--section <alias>]... [--culture <iso>]... [--fallback-permission <perm>]... [--has-access-to-all-languages] [--document-root-access | --document-start-node <id>] [--media-root-access | --media-start-node <id>] [--document-permission <id>=<verb>,<verb>]... [--has-access-to-invariant-for-variant]
 umbraco user-group delete <id|alias|name>... [--force]   # one or several; refused while any has users unless --force; --yes non-interactively
 umbraco user-group add-users <id|alias|name> --user <id|email|username>...      # --user repeatable
 umbraco user-group remove-users <id|alias|name> --user <id|email|username>...   # --user repeatable
@@ -813,6 +842,16 @@ umbraco user-group remove-users <id|alias|name> --user <id|email|username>...   
 
 `update` merges: omitted options keep their values, a list option given replaces that list, and a
 start node and root access clear each other.
+
+`get` and `list` also show the access fields newer majors added, when the server returns them:
+`elementRootAccess` and `elementStartNode` (Umbraco 18+), and `hasAccessToInvariantForVariant`,
+`documentBlueprintRootAccess` and `documentBlueprintStartNode` (Umbraco 19+). On older majors they
+are left out. `--has-access-to-invariant-for-variant` sets whether the group can edit invariant
+properties from a non-default language variant, an Umbraco 19 per-group setting. Without it a new
+group gets `true` (the behaviour before 19) and `update` keeps the group's value. On Umbraco 17
+and 18 the option is refused with `request_rejected` and nothing is sent: there the
+`Umbraco:CMS:Content:AllowEditInvariantFromNonDefault` setting decides it for every group. `update`
+always keeps the element and blueprint access fields; the CLI has no options for them.
 
 `--document-permission` sets a granular permission on one document: the document id, `=`, and the
 verbs separated by commas (`--document-permission 3f7a8b2e-...=Umb.Document.Read,Umb.Document.Update`).
@@ -1051,7 +1090,9 @@ umbraco redirect tracking disable                          # site-wide toggle; n
 
 Both toggles re-read the status afterwards and fail if it did not change. On Umbraco 17 the API
 accepts the request and can leave tracking as it was, because it is set by configuration
-(`Umbraco:CMS:WebRouting:DisableRedirectUrlTracking` in appsettings, then restart).
+(`Umbraco:CMS:WebRouting:DisableRedirectUrlTracking` in appsettings, then restart). Umbraco 19
+removed the endpoint, so there `enable` and `disable` fail with `request_rejected`, naming that
+setting, and send nothing; `status` still works.
 
 ## `relation-type` / `relation` (read-only)
 
@@ -1064,13 +1105,33 @@ umbraco relation list --relation-type <id|alias> [--skip <n>] [--take <n>] [--al
 ## `indexer` / `searcher`
 
 ```bash
-umbraco indexer list [--skip <n>] [--take <n>] [--all]             # Examine indexes, with health + document counts
+umbraco indexer list [--skip <n>] [--take <n>] [--all]             # search indexes, with health + document counts
 umbraco indexer get <name>
-umbraco indexer rebuild <name>                             # expensive (POST, --readonly-blocked); not gated - nothing is lost
+umbraco indexer rebuild <name>                             # expensive (--readonly-blocked); not gated - nothing is lost
 
-umbraco searcher list [--skip <n>] [--take <n>] [--all]            # registered multi-searchers; often empty (Umbraco 17)
+umbraco searcher list [--skip <n>] [--take <n>] [--all]            # registered multi-searchers (often empty on 17); the index aliases on 19
 umbraco searcher query <index|searcher> --term <term> [--skip <n>] [--take <n>] [--all]   # e.g. ExternalIndex; an index's searcherName is mapped to the index
 ```
+
+Umbraco 17 and 18 answer through the Examine endpoints. Umbraco 19 replaced Examine management
+with Umbraco Search, and the same commands answer through it (ADR 0015), with the same output
+keys where 19 has the data:
+
+| | 17 / 18 (Examine) | 19 (Umbraco Search) |
+|---|---|---|
+| index `name` | the Examine index name (`ExternalIndex`) | the index alias (`Umb_Content`) |
+| `indexer` `healthStatus`, `documentCount` | yes | yes (`Healthy`, `Rebuilding`, `Corrupted`, `Empty`, `Unknown`) |
+| `indexer` `healthMessage`, `fieldCount`, `canRebuild`, `searcherName` | yes | left out: 19 does not report them |
+| `indexer` `providerName` | left out | the Umbraco Search provider |
+| `searcher list` | the registered multi-searchers | the index aliases: every index is searched by its alias |
+| `searcher query` result `id` | the Examine id | the item's key (a GUID) |
+| `searcher query` result `score`, `fields` | yes | left out: 19 does not return them |
+| `searcher query` result `name`, `objectType` | left out | the item's name and kind (`Document`, `Media`, ...) |
+
+On 19 `indexer rebuild` sends `PUT search/rebuild` and `searcher query` sends `POST search/search`;
+that POST is a read, so `--readonly` lets it through. The human table of `searcher query` shows
+`Id` and `Score` on 17 and 18, as before; on 19 it shows `Id` and `Name`, since the results have no
+score.
 
 ## `imaging` (read-only)
 
@@ -1163,6 +1224,7 @@ umbraco schema apply schema.json --dry-run                 # preview the full ap
 umbraco schema apply schema.json                           # reconcile (create + update; never deletes by default)
 umbraco schema apply schema.json --prune --yes             # also delete live entities absent from the snapshot
 umbraco schema apply schema.json --prune --force --yes     # ...even types in use, languages, dictionary parents, files a template names
+umbraco schema apply schema.json --allow-cross-major       # apply a snapshot exported from another Umbraco major
 ```
 
 How it works:
@@ -1261,7 +1323,7 @@ How it works:
 - **Fidelity** - the snapshot stores each entity's verbatim Management-API body, so nothing is
   lost (document-type properties/compositions, data-type configuration, template Razor). The
   snapshot is
-  `{ schemaVersion, dictionaryValueFormat?, documentTypes[], mediaTypes[], memberTypes[], dataTypes[], templates[], languages[], dictionaryItems[], memberGroups[], userGroups[], partialViews[]?, stylesheets[]?, scripts[]? }`,
+  `{ schemaVersion, dictionaryValueFormat?, umbracoVersion?, documentTypes[], mediaTypes[], memberTypes[], dataTypes[], templates[], languages[], dictionaryItems[], memberGroups[], userGroups[], partialViews[]?, stylesheets[]?, scripts[]? }`,
   at **snapshot version 4**. A version-3 snapshot has no static-file sections, so it is still
   read, with files not managed. Anything older is refused - re-export it.
 - **`dictionaryValueFormat` records how the source site stores dictionary values** (`text`,
@@ -1270,6 +1332,13 @@ How it works:
   `diff` or `apply` would write dictionary items, they print a `warning:` on stderr. They never
   refuse: values are promoted as they are, without conversion. A snapshot without the field
   (older, or exported from a site whose manifests could not be read) gives no warning.
+- **`umbracoVersion` records the Umbraco version of the source site** (as `server/information`
+  reports it, e.g. `18.4.0`). When its major differs from the target's, `diff` prints a
+  `warning:` on stderr naming both, and `apply` refuses (exit `2`, `refused`) unless
+  `--allow-cross-major` is given; `apply --dry-run` warns and previews. Majors can rename property
+  editors and change value shapes, so such a diff shows drift that is not real. A snapshot without
+  the field (exported before it existed) is not checked. See
+  [Sync across an Umbraco upgrade](agent-guide.md#sync-across-an-umbraco-upgrade).
 - **Two kinds are shaped, not verbatim** - a dictionary item gets its `parent` (the item read has
   none) and its translations sorted by ISO code. A user group leaves out its document and media
   start nodes and its per-document permissions, since they name content on one instance; apply
@@ -1309,8 +1378,12 @@ umbraco content apply content.json --prune --exclude-type contactSubmission --ex
 
 - **Full fidelity** - each document is stored as its verbatim Management-API body (all variants,
   all property values). A document's raw body does not carry its parent, so placement is recorded
-  separately: `{ contentVersion, root, documents[] }` where each entry is `{ id, parent, body }`,
-  in tree pre-order (parents before children).
+  separately: `{ contentVersion, root, umbracoVersion?, documents[] }` where each entry is
+  `{ id, parent, body }`, in tree pre-order (parents before children).
+- **Same Umbraco major** - `umbracoVersion` records the source site's Umbraco version, and diff and
+  apply check it against the target's major exactly as `schema` does: `diff` warns, `apply`
+  refuses without `--allow-cross-major`, `apply --dry-run` warns. See
+  [Sync across an Umbraco upgrade](agent-guide.md#sync-across-an-umbraco-upgrade).
 - **Content, not instance history** - diff and apply compare a normalised body: the per-variant
   `createDate`, `updateDate`, `publishDate`, scheduled dates, `flags` and `state`, and the
   top-level `isTrashed` and `flags`, are ignored, `documentType` is compared by `id` only (its

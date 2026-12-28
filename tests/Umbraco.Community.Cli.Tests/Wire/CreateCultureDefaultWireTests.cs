@@ -70,9 +70,8 @@ public class CreateCultureDefaultWireTests
         await client.CreateContentAsync(ContentRequest(), CancellationToken.None);
         await client.CreateContentAsync(ContentRequest(), CancellationToken.None);
 
-        Assert.Single(
-            handler.Recordings,
-            r => r.Uri.AbsolutePath.EndsWith("/language", StringComparison.Ordinal)
+        Assert.Single(handler.Recordings, r =>
+            r.Uri.AbsolutePath.EndsWith("/language", StringComparison.Ordinal)
         );
     }
 
@@ -95,9 +94,8 @@ public class CreateCultureDefaultWireTests
             .CreateContentAsync(ContentRequest("da-DK"), CancellationToken.None);
 
         Assert.Equal("da-DK", PostedCulture(handler, "/document")!.GetValue<string>());
-        Assert.DoesNotContain(
-            handler.Recordings,
-            r => r.Uri.AbsolutePath.Contains("/document-type/", StringComparison.Ordinal)
+        Assert.DoesNotContain(handler.Recordings, r =>
+            r.Uri.AbsolutePath.Contains("/document-type/", StringComparison.Ordinal)
         );
     }
 

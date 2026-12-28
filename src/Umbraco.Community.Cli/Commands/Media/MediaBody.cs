@@ -58,9 +58,8 @@ public static class MediaBody
             foreach (var variant in variants.OfType<JsonObject>())
             foreach (var field in VariantNoise)
                 variant.Remove(field);
-            item["variants"] = SnapshotBody.Sorted(
-                variants,
-                v => (null, SnapshotBody.Text(v, "culture"), SnapshotBody.Text(v, "segment"))
+            item["variants"] = SnapshotBody.Sorted(variants, v =>
+                (null, SnapshotBody.Text(v, "culture"), SnapshotBody.Text(v, "segment"))
             );
         }
 
@@ -75,14 +74,12 @@ public static class MediaBody
                     foreach (var field in FileInstanceFields)
                         file.Remove(field);
             }
-            item["values"] = SnapshotBody.Sorted(
-                values,
-                v =>
-                    (
-                        SnapshotBody.Text(v, "alias"),
-                        SnapshotBody.Text(v, "culture"),
-                        SnapshotBody.Text(v, "segment")
-                    )
+            item["values"] = SnapshotBody.Sorted(values, v =>
+                (
+                    SnapshotBody.Text(v, "alias"),
+                    SnapshotBody.Text(v, "culture"),
+                    SnapshotBody.Text(v, "segment")
+                )
             );
         }
 

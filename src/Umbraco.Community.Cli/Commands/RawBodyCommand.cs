@@ -30,17 +30,21 @@ namespace Umbraco.Community.Cli.Commands;
 /// </summary>
 public static class RawBodyCommand
 {
-    /// <summary>Adds the <c>--json-body</c> / <c>--schema</c> / <c>--example</c> options used by the raw schema verbs.</summary>
+    /// <summary>
+    /// Adds the <c>--json-body</c> / <c>--schema</c> / <c>--example</c> /
+    /// <c>--allow-unknown-keys</c> options used by the raw schema verbs.
+    /// </summary>
     /// <param name="cmd">The command to add them to.</param>
     /// <returns>The body option handle.</returns>
     public static JsonBodyOption AddBodyOptions(Command cmd)
     {
         var body = new JsonBodyOption(
             "Path to a JSON file (or - for stdin) containing the Management API body. --schema "
-                + "prints its JSON Schema; --example prints a real one to start from.",
+                + "prints its JSON Schema; --example prints a real one to start from. A key the "
+                + "schema does not define fails the command.",
             "Print an existing item of this kind from the instance, as a worked example of the "
                 + "--json-body shape, and exit. Requires a host."
-        );
+        ).WithAllowUnknownKeys();
         body.AddTo(cmd);
         return body;
     }
@@ -156,7 +160,12 @@ public static class RawBodyCommand
                 parseResult,
                 async (client, c) =>
                     await CreateAsync(
-                        await ReadBodyAsync(body, parseResult, c),
+                        CheckKeys(
+                            await ReadBodyAsync(body, parseResult, c),
+                            noun,
+                            update: false,
+                            body.UnknownKeysAllowed(parseResult)
+                        ),
                         parseResult.GetValue(idOpt),
                         (json, token) => client.CreateSchemaRawAsync(noun.Kind, json, token),
                         (id, token) => client.GetSchemaRawAsync(noun.Kind, id, token),
@@ -249,9 +258,8 @@ public static class RawBodyCommand
                 + "current one. Keys the body leaves out are then removed or reset.",
         };
         // Replacing drops whatever is not given, which the CLI cannot restore (docs/conventions.md 5.2).
-        cmd.DestructiveWith(
-            replace,
-            _ => $"Replace the whole {noun.Singular} with --json-body, removing what it leaves out?"
+        cmd.DestructiveWith(replace, _ =>
+            $"Replace the whole {noun.Singular} with --json-body, removing what it leaves out?"
         );
         cmd.Add(replace);
 
@@ -322,9 +330,20 @@ public static class RawBodyCommand
                     return await client.WithResolvedAsync(
                         noun.Kind,
                         reference,
-                        // An update's data is the resulting item, as get prints it.
-                        id =>
-                            client
+                        async id =>
+                        {
+                            // Checked before anything is written, so a bad body changes nothing.
+                            var checkedBody = await CheckUpdateKeysAsync(
+                                json,
+                                noun,
+                                options.Body.UnknownKeysAllowed(parseResult),
+                                token => client.GetSchemaRawAsync(noun.Kind, id, token),
+                                c
+                            );
+                            if (!checkedBody.IsSuccess)
+                                return checkedBody;
+                            // An update's data is the resulting item, as get prints it.
+                            return await client
                                 .MergeSchemaItemAsync(
                                     noun.Kind,
                                     id,
@@ -334,7 +353,8 @@ public static class RawBodyCommand
                                     ),
                                     c
                                 )
-                                .ThenRead(() => client.GetSchemaRawAsync(noun.Kind, id, c)),
+                                .ThenRead(() => client.GetSchemaRawAsync(noun.Kind, id, c));
+                        },
                         c
                     );
                 },
@@ -489,15 +509,93 @@ public static class RawBodyCommand
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The parsed body.</returns>
     /// <exception cref="InvalidOperationException">The input is not valid JSON.</exception>
+    /// <exception cref="InvalidInputException">The body repeats a key within one object.</exception>
     public static async Task<JsonNode> ReadBodyAsync(
         JsonBodyOption body,
         ParseResult parseResult,
         CancellationToken ct
     ) =>
-        JsonNode.Parse(await body.ReadAsync(parseResult, ct))
+        JsonBodyKeys.Parse(await body.ReadAsync(parseResult, ct))
         ?? throw new InvalidInputException(
             "--json-body did not contain a JSON object. Run with --example to print a real one."
         );
+
+    /// <summary>
+    /// Refuses a <c>--json-body</c> with keys the verb's schema does not define, at any depth
+    /// (#460, ADR 0011). The server drops such keys without a word and reports success, so a
+    /// misspelt key or a wrong nested shape would look like a change that never happened. The
+    /// read-only keys <c>get</c> returns pass, so its output still round-trips. The check applies
+    /// to a merge and a <c>--replace</c> alike: both send the body's keys as given.
+    /// </summary>
+    /// <param name="body">The parsed body.</param>
+    /// <param name="noun">The schema noun.</param>
+    /// <param name="update">True for an update body, false for create.</param>
+    /// <param name="allowUnknownKeys">
+    /// <c>--allow-unknown-keys</c>: skip the check, for an Umbraco whose API has keys the bundled
+    /// spec lacks.
+    /// </param>
+    /// <param name="live">
+    /// The item being updated, as the server returned it, or null: a key it has at the same
+    /// position is accepted too (ADR 0014).
+    /// </param>
+    /// <returns><paramref name="body"/>, unchanged.</returns>
+    /// <exception cref="InvalidInputException">The body has a key the schema does not define.</exception>
+    internal static JsonNode CheckKeys(
+        JsonNode body,
+        SchemaNoun noun,
+        bool update,
+        bool allowUnknownKeys,
+        JsonNode? live = null
+    )
+    {
+        if (allowUnknownKeys)
+            return body;
+        var unknown = ApiBodySchema.FindUnknownKeys(noun.Kind, update, body, live);
+        return unknown.Count == 0
+            ? body
+            : throw JsonBodyKeys.Error(
+                unknown,
+                $"the {noun.Singular} {(update ? "update" : "create")} schema",
+                typed: false
+            );
+    }
+
+    /// <summary>
+    /// Checks an update body's keys (<see cref="CheckKeys"/>), also accepting the keys the live item
+    /// itself has (ADR 0014). The bundled spec is Umbraco 17's, so <c>get</c> on a newer site
+    /// returns keys it does not define (18's <c>allowedInLibrary</c>); a key the server returns for
+    /// this very item is one it knows, so it is sent on unchanged. The item is read only when the
+    /// spec alone finds an unknown key, so a body it fully covers costs no extra request.
+    /// </summary>
+    /// <param name="body">The parsed body.</param>
+    /// <param name="noun">The schema noun.</param>
+    /// <param name="allowUnknownKeys"><c>--allow-unknown-keys</c>: skip the check and the read.</param>
+    /// <param name="readLive">Reads the item being updated, as <c>get</c> does.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns><paramref name="body"/>, unchanged, or the read's failure.</returns>
+    /// <exception cref="InvalidInputException">
+    /// The body has a key neither the update schema nor the live item defines.
+    /// </exception>
+    internal static async Task<UmbracoResponse<JsonNode>> CheckUpdateKeysAsync(
+        JsonNode body,
+        SchemaNoun noun,
+        bool allowUnknownKeys,
+        Func<CancellationToken, Task<UmbracoResponse<JsonNode>>> readLive,
+        CancellationToken ct
+    )
+    {
+        if (
+            allowUnknownKeys
+            || ApiBodySchema.FindUnknownKeys(noun.Kind, update: true, body).Count == 0
+        )
+            return UmbracoResponse<JsonNode>.Success(body);
+        var live = await readLive(ct);
+        return live.IsSuccess
+            ? UmbracoResponse<JsonNode>.Success(
+                CheckKeys(body, noun, update: true, allowUnknownKeys: false, live.Data)
+            )
+            : live;
+    }
 
     /// <summary>
     /// Creates an item from a <c>--json-body</c> and returns it as saved (#204, #218, #285). The

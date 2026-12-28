@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-Security fixes go into the newest release of `Umbraco.Community.Cli`, including pre-releases while
-the CLI is below 1.0. Update with `dotnet tool update -g Umbraco.Community.Cli --prerelease`.
+Security fixes go into the newest release of `Umbraco.Community.Cli`. Update with
+`dotnet tool update -g Umbraco.Community.Cli`.
 
 ## Reporting a vulnerability
 

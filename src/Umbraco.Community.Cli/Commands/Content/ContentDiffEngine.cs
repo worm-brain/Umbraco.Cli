@@ -120,8 +120,7 @@ public static class ContentDiffEngine
     internal static string? NameOf(JsonNode? body, string? defaultCulture)
     {
         var variants = (body?["variants"] as JsonArray ?? []).OfType<JsonObject>().ToList();
-        var chosen =
-            variants.FirstOrDefault(v => SnapshotBody.Text(v, "culture") is null)
+        var chosen = variants.FirstOrDefault(v => SnapshotBody.Text(v, "culture") is null)
             ?? variants.FirstOrDefault(v =>
                 string.Equals(
                     SnapshotBody.Text(v, "culture"),

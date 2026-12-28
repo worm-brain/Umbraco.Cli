@@ -18,82 +18,69 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<IReadOnlyList<JsonNode>>> GetLanguagesRawAsync(
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync<IReadOnlyList<JsonNode>>(
-            ct,
-            async () => await ReadAllRawItemsAsync($"{ApiRoot}/language", ct)
+        GuardedApiAsync<IReadOnlyList<JsonNode>>(ct, async () =>
+            await ReadAllRawItemsAsync($"{ApiRoot}/language", ct)
         );
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> CreateLanguageRawAsync(
         JsonNode body,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await SendRawJsonAsync(Method.POST, $"{ApiRoot}/language", body, ct);
-                // The cached language list now misses the new one.
-                _languages = null;
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await SendRawJsonAsync(Method.POST, $"{ApiRoot}/language", body, ct);
+            // The cached language list now misses the new one.
+            _languages = null;
+            return Empty.Value;
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> UpdateLanguageRawAsync(
         string isoCode,
         JsonNode body,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                if (body.DeepClone() is not JsonObject payload)
-                    throw new InvalidArgumentException("The language body was not a JSON object.");
-                // The update model has no isoCode: the route names the language.
-                payload.Remove("isoCode");
-                await SendRawJsonAsync(
-                    Method.PUT,
-                    $"{ApiRoot}/language/{Uri.EscapeDataString(isoCode)}",
-                    payload,
-                    ct
-                );
-                _languages = null;
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            if (body.DeepClone() is not JsonObject payload)
+                throw new InvalidArgumentException("The language body was not a JSON object.");
+            // The update model has no isoCode: the route names the language.
+            payload.Remove("isoCode");
+            await SendRawJsonAsync(
+                Method.PUT,
+                $"{ApiRoot}/language/{Uri.EscapeDataString(isoCode)}",
+                payload,
+                ct
+            );
+            _languages = null;
+            return Empty.Value;
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<IReadOnlyList<DictionaryEntry>>> GetDictionaryEntriesAsync(
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync<IReadOnlyList<DictionaryEntry>>(
-            ct,
-            async () =>
-                (await ReadAllRawItemsAsync($"{ApiRoot}/dictionary", ct))
-                    .Select(item => (Id: GuidAt(item, "id"), Parent: GuidAt(item?["parent"], "id")))
-                    .Where(e => e.Id is not null)
-                    .Select(e => new DictionaryEntry(e.Id!.Value, e.Parent))
-                    .ToList()
+        GuardedApiAsync<IReadOnlyList<DictionaryEntry>>(ct, async () =>
+            (await ReadAllRawItemsAsync($"{ApiRoot}/dictionary", ct))
+                .Select(item => (Id: GuidAt(item, "id"), Parent: GuidAt(item?["parent"], "id")))
+                .Where(e => e.Id is not null)
+                .Select(e => new DictionaryEntry(e.Id!.Value, e.Parent))
+                .ToList()
         );
 
     /// <inheritdoc />
     public Task<UmbracoResponse<IReadOnlyList<JsonNode>>> GetMemberGroupsRawAsync(
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync<IReadOnlyList<JsonNode>>(
-            ct,
-            async () => await ReadAllRawItemsAsync($"{ApiRoot}/member-group", ct)
+        GuardedApiAsync<IReadOnlyList<JsonNode>>(ct, async () =>
+            await ReadAllRawItemsAsync($"{ApiRoot}/member-group", ct)
         );
 
     /// <inheritdoc />
     public Task<UmbracoResponse<IReadOnlyList<JsonNode>>> GetUserGroupsRawAsync(
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync<IReadOnlyList<JsonNode>>(
-            ct,
-            async () => await ReadAllRawItemsAsync($"{ApiRoot}/user-group", ct)
+        GuardedApiAsync<IReadOnlyList<JsonNode>>(ct, async () =>
+            await ReadAllRawItemsAsync($"{ApiRoot}/user-group", ct)
         );
 
     /// <summary>

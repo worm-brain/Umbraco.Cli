@@ -53,24 +53,21 @@ public static class LoginCommand
                 var outputFormat = global.FormatOf(parseResult);
                 var writer = global.CreateWriter(parseResult);
 
-                var host =
-                    parseResult.GetValue(global.Host)
+                var host = parseResult.GetValue(global.Host)
                     ?? (
                         outputFormat != OutputFormat.Json
                             ? AnsiConsole.Ask<string>("Umbraco host URL (e.g. https://mysite.com):")
                             : null
                     );
 
-                var clientId =
-                    parseResult.GetValue(clientIdOpt)
+                var clientId = parseResult.GetValue(clientIdOpt)
                     ?? (
                         outputFormat != OutputFormat.Json
                             ? AnsiConsole.Ask<string>("Client ID:")
                             : null
                     );
 
-                var clientSecret =
-                    parseResult.GetValue(clientSecretOpt)
+                var clientSecret = parseResult.GetValue(clientSecretOpt)
                     ?? (
                         outputFormat != OutputFormat.Json
                             ? AnsiConsole.Prompt(new TextPrompt<string>("Client Secret:").Secret())

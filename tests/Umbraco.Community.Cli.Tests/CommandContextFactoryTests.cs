@@ -296,7 +296,7 @@ public class CommandContextFactoryTests
                 (c, ct) => c.GetCurrentUserAsync(ct),
                 CancellationToken.None
             );
-            return (exit, JsonDocument.Parse(stderr.ToString()).RootElement.Clone());
+            return (exit, JsonElement.Parse(stderr.ToString()).Clone());
         }
         finally
         {

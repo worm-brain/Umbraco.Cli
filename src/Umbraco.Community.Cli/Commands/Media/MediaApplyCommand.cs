@@ -44,12 +44,10 @@ public static class MediaApplyCommand
 
         // Trashed media can be restored, but content that uses it stops showing it until then,
         // which takes live pages' images offline.
-        cmd.DestructiveWith(
-            pruneOpt,
-            _ =>
-                "This will move live media items that are not in the snapshot to the recycle bin, "
-                + "including any uploaded on this instance since the export. Content that uses "
-                + "them stops showing them. Run with --dry-run first to see them."
+        cmd.DestructiveWith(pruneOpt, _ =>
+            "This will move live media items that are not in the snapshot to the recycle bin, "
+            + "including any uploaded on this instance since the export. Content that uses "
+            + "them stops showing them. Run with --dry-run first to see them."
         );
         cmd.SetAction(
             (parseResult, ct) =>

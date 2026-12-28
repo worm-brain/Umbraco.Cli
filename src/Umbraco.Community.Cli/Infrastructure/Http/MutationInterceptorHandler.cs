@@ -113,7 +113,11 @@ public sealed class MutationInterceptorHandler : DelegatingHandler
         CancellationToken cancellationToken
     )
     {
-        if (_state.Policy == MutationInterceptPolicy.Execute || !IsMutating(request.Method))
+        if (
+            _state.Policy == MutationInterceptPolicy.Execute
+            || !IsMutating(request.Method)
+            || IsReadOverPost(request)
+        )
             return await base.SendAsync(request, cancellationToken);
 
         // Block (--readonly): refuse the write outright.
@@ -166,6 +170,22 @@ public sealed class MutationInterceptorHandler : DelegatingHandler
         && (
             request.RequestUri?.AbsolutePath.EndsWith(
                 "/temporary-file",
+                StringComparison.OrdinalIgnoreCase
+            ) ?? false
+        );
+
+    /// <summary>
+    /// Whether a request is a read that Umbraco takes as a POST, so <c>--readonly</c> must not
+    /// refuse it and <c>--dry-run</c> must still send it: Umbraco 19's <c>search/search</c>, which
+    /// queries an index and changes nothing (ADR 0014).
+    /// </summary>
+    /// <param name="request">The outgoing request.</param>
+    /// <returns>True for a POST to <c>/umbraco/management/api/v1/search/search</c>.</returns>
+    internal static bool IsReadOverPost(HttpRequestMessage request) =>
+        request.Method == HttpMethod.Post
+        && (
+            request.RequestUri?.AbsolutePath.EndsWith(
+                "/umbraco/management/api/v1/search/search",
                 StringComparison.OrdinalIgnoreCase
             ) ?? false
         );

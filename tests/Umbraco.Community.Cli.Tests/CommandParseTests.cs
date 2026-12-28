@@ -827,9 +827,8 @@ public class CommandParseTests
     public void MediaUpload_ValueForUmbracoFile_IsRejected()
     {
         // The file is umbracoFile; a --value for it would replace the upload (#220).
-        Assert.Contains(
-            Parse("media upload ./b.pdf --value umbracoFile=x").Errors,
-            e => e.Message.Contains("umbracoFile")
+        Assert.Contains(Parse("media upload ./b.pdf --value umbracoFile=x").Errors, e =>
+            e.Message.Contains("umbracoFile")
         );
     }
 
@@ -952,9 +951,8 @@ public class CommandParseTests
         string key
     )
     {
-        var error = Assert.Single(
-            Parse(args).Errors,
-            e => e.Message.Contains("Given more than once")
+        var error = Assert.Single(Parse(args).Errors, e =>
+            e.Message.Contains("Given more than once")
         );
 
         Assert.True(

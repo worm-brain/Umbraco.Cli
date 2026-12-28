@@ -124,10 +124,7 @@ public class TypeDeleteGuardTests
         var (_, stderr) = await Run(fake, $"data-type delete {TypeId} --yes");
 
         // Read the envelope's message: the JSON writer escapes '>' on the wire.
-        var message = System
-            .Text.Json.JsonDocument.Parse(stderr)
-            .RootElement.GetProperty("message")
-            .GetString();
+        var message = System.Text.Json.JsonElement.Parse(stderr).GetProperty("message").GetString();
         Assert.Contains("Blog Post > Categories", message);
         Assert.Contains("--force", message);
     }
@@ -303,7 +300,7 @@ public class TypeDeleteGuardTests
 
     /// <summary>The error envelope's message.</summary>
     private static string Message(string stderr) =>
-        System.Text.Json.JsonDocument.Parse(stderr).RootElement.GetProperty("message").GetString()!;
+        System.Text.Json.JsonElement.Parse(stderr).GetProperty("message").GetString()!;
 
     [Fact]
     public async Task TemplateDelete_UsedByADocumentType_IsRefusedNamingIt()

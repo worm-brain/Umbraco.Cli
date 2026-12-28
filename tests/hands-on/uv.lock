@@ -11,9 +11,9 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "umbraco-spawn-harness", git = "https://github.com/worm-brain/umbraco-spawn-harness?rev=v0.1.0" }]
+requires-dist = [{ name = "umbraco-spawn-harness", git = "https://github.com/worm-brain/umbraco-spawn-harness?rev=v0.2.0" }]
 
 [[package]]
 name = "umbraco-spawn-harness"
-version = "0.1.0"
-source = { git = "https://github.com/worm-brain/umbraco-spawn-harness?rev=v0.1.0#2ae19cb536f1cb2e91bb00a600b10b583be0e74e" }
+version = "0.2.0"
+source = { git = "https://github.com/worm-brain/umbraco-spawn-harness?rev=v0.2.0#b55f78e89a75d041061f49fe8583f06e841ba897" }

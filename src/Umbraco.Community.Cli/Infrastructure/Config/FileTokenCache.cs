@@ -91,9 +91,9 @@ public sealed class FileTokenCache : ITokenCache
             if (!File.Exists(_path))
                 return [];
             return JsonSerializer.Deserialize(
-                    File.ReadAllText(_path),
-                    ConfigJsonContext.Default.DictionaryStringCachedToken
-                ) ?? [];
+                File.ReadAllText(_path),
+                ConfigJsonContext.Default.DictionaryStringCachedToken
+            ) ?? [];
         }
         catch (Exception ex)
             when (ex is IOException or UnauthorizedAccessException or JsonException)

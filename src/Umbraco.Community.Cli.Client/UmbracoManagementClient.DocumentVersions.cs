@@ -33,43 +33,34 @@ public sealed partial class UmbracoManagementClient
         int skip = 0,
         int take = 20,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var cultures = !string.IsNullOrEmpty(culture)
+                ? [culture]
+                : await DocumentCulturesAsync(documentId, ct);
+
+            // One culture, or none (invariant: query unfiltered), pages on the server as before.
+            if (cultures.Count <= 1)
+                return await VersionsPageAsync(
+                    documentId,
+                    cultures.FirstOrDefault(),
+                    skip,
+                    take,
+                    ct
+                );
+
+            // Several: the merged page can draw on the first skip+take rows of any culture,
+            // so read that many of each, merge, then cut the requested page out of the merge.
+            var pages = new List<PagedResponse<DocumentVersionResponse>>();
+            foreach (var c in cultures)
+                pages.Add(await VersionsPageAsync(documentId, c, 0, skip + take, ct));
+
+            return new PagedResponse<DocumentVersionResponse>
             {
-                var cultures = !string.IsNullOrEmpty(culture)
-                    ? [culture]
-                    : await DocumentCulturesAsync(documentId, ct);
-
-                // One culture, or none (invariant: query unfiltered), pages on the server as before.
-                if (cultures.Count <= 1)
-                    return await VersionsPageAsync(
-                        documentId,
-                        cultures.FirstOrDefault(),
-                        skip,
-                        take,
-                        ct
-                    );
-
-                // Several: the merged page can draw on the first skip+take rows of any culture,
-                // so read that many of each, merge, then cut the requested page out of the merge.
-                var pages = new List<PagedResponse<DocumentVersionResponse>>();
-                foreach (var c in cultures)
-                    pages.Add(await VersionsPageAsync(documentId, c, 0, skip + take, ct));
-
-                return new PagedResponse<DocumentVersionResponse>
-                {
-                    Total = pages.Sum(p => p.Total),
-                    Items = pages
-                        .SelectMany(p => p.Items)
-                        .NewestFirst()
-                        .Skip(skip)
-                        .Take(take)
-                        .ToList(),
-                };
-            }
-        );
+                Total = pages.Sum(p => p.Total),
+                Items = pages.SelectMany(p => p.Items).NewestFirst().Skip(skip).Take(take).ToList(),
+            };
+        });
 
     /// <summary>One culture's page of a document's versions, each row tagged with that culture.</summary>
     /// <param name="documentId">The document whose versions to list.</param>
@@ -131,39 +122,35 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<JsonNode>> GetDocumentVersionAsync(
         Guid versionId,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var version = await GetRawJsonAsync(
-                    $"umbraco/management/api/v1/document-version/{versionId}",
-                    ct
-                );
-                if (version is not JsonObject obj)
-                    return version;
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var version = await GetRawJsonAsync(
+                $"umbraco/management/api/v1/document-version/{versionId}",
+                ct
+            );
+            if (version is not JsonObject obj)
+                return version;
 
-                if (
-                    obj["name"] is null
-                    && obj["variants"] is JsonArray { Count: > 0 } variants
-                    && variants[0]?["name"] is JsonValue name
-                )
-                    obj["name"] = name.DeepClone();
+            if (
+                obj["name"] is null
+                && obj["variants"] is JsonArray { Count: > 0 } variants
+                && variants[0]?["name"] is JsonValue name
+            )
+                obj["name"] = name.DeepClone();
 
-                // A version has no placement of its own: the parent is the document's, read
-                // best-effort from the tree as content get does.
-                if (
-                    obj["document"]?["id"]?.GetValue<string>() is { } raw
-                    && Guid.TryParse(raw, out var documentId)
-                    && await DocumentParentAsync(documentId, ct) is { } parent
-                )
-                    obj["parent"] = new JsonObject { ["id"] = parent.Id.ToString() };
+            // A version has no placement of its own: the parent is the document's, read
+            // best-effort from the tree as content get does.
+            if (
+                obj["document"]?["id"]?.GetValue<string>() is { } raw
+                && Guid.TryParse(raw, out var documentId)
+                && await DocumentParentAsync(documentId, ct) is { } parent
+            )
+                obj["parent"] = new JsonObject { ["id"] = parent.Id.ToString() };
 
-                // The alias, so one jq filter reads current and past versions alike (#320).
-                await AddDocumentTypeAliasAsync(obj, ct);
-                return obj;
-            }
-        );
+            // The alias, so one jq filter reads current and past versions alike (#320).
+            await AddDocumentTypeAliasAsync(obj, ct);
+            return obj;
+        });
 
     /// <inheritdoc />
     public async Task<UmbracoResponse<Guid>> GetVersionDocumentIdAsync(
@@ -171,12 +158,10 @@ public sealed partial class UmbracoManagementClient
         CancellationToken ct = default
     )
     {
-        var version = await GuardedApiAsync(
-            ct,
-            () =>
-                _api
-                    .Umbraco.Management.Api.V1.DocumentVersion[versionId]
-                    .GetAsync(cancellationToken: ct)
+        var version = await GuardedApiAsync(ct, () =>
+            _api
+                .Umbraco.Management.Api.V1.DocumentVersion[versionId]
+                .GetAsync(cancellationToken: ct)
         );
         if (!version.IsSuccess)
             return UmbracoResponse<Guid>.FailureFrom(version);
@@ -204,24 +189,20 @@ public sealed partial class UmbracoManagementClient
         Guid versionId,
         string? culture = null,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.DocumentVersion[versionId]
-                    .Rollback.PostAsync(
-                        c =>
-                        {
-                            if (!string.IsNullOrEmpty(culture))
-                                c.QueryParameters.Culture = culture;
-                        },
-                        ct
-                    );
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.DocumentVersion[versionId]
+                .Rollback.PostAsync(
+                    c =>
+                    {
+                        if (!string.IsNullOrEmpty(culture))
+                            c.QueryParameters.Culture = culture;
+                    },
+                    ct
+                );
+            return Empty.Value;
+        });
 }
 
 /// <summary>The one order <c>content version list</c> shows versions in.</summary>

@@ -19,51 +19,34 @@ public sealed partial class UmbracoManagementClient
         string path,
         JsonNode? body = null,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                if (PassthroughPath.Problem(path) is { } problem)
-                    throw new InvalidArgumentException(problem);
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            if (PassthroughPath.Problem(path) is { } problem)
+                throw new InvalidArgumentException(problem);
 
-                var uri = RawUri(path.TrimStart('/'));
-                // Belt and braces for the string rule: whatever the URL normalised to, it must
-                // still be under the host's own /umbraco/ (the host may carry a path prefix).
-                var root = new Uri(_adapter.BaseUrl + "/").AbsolutePath;
-                if (
-                    !uri.AbsolutePath.StartsWith(
-                        root + "umbraco/",
-                        StringComparison.OrdinalIgnoreCase
-                    )
-                )
-                    throw new InvalidArgumentException(
-                        $"'{path}' does not resolve to a path under /umbraco/ on the site."
-                    );
-
-                var request = new RequestInformation
-                {
-                    HttpMethod = KiotaMethod(method),
-                    URI = uri,
-                };
-                request.Headers.TryAdd("Accept", "application/json");
-                // The caller chose this path, so the contract tests (ADR 0001) do not hold the
-                // client to the spec for it; see PassthroughRequestOption.
-                request.AddRequestOptions([PassthroughRequestOption.Instance]);
-                if (body is not null)
-                    request.SetStreamContent(
-                        new MemoryStream(Encoding.UTF8.GetBytes(body.ToJsonString())),
-                        "application/json"
-                    );
-
-                var stream = await _adapter.SendPrimitiveAsync<Stream>(
-                    request,
-                    RawErrorMapping,
-                    ct
+            var uri = RawUri(path.TrimStart('/'));
+            // Belt and braces for the string rule: whatever the URL normalised to, it must
+            // still be under the host's own /umbraco/ (the host may carry a path prefix).
+            var root = new Uri(_adapter.BaseUrl + "/").AbsolutePath;
+            if (!uri.AbsolutePath.StartsWith(root + "umbraco/", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidArgumentException(
+                    $"'{path}' does not resolve to a path under /umbraco/ on the site."
                 );
-                return await ReadPassthroughBodyAsync(stream, ct);
-            }
-        );
+
+            var request = new RequestInformation { HttpMethod = KiotaMethod(method), URI = uri };
+            request.Headers.TryAdd("Accept", "application/json");
+            // The caller chose this path, so the contract tests (ADR 0001) do not hold the
+            // client to the spec for it; see PassthroughRequestOption.
+            request.AddRequestOptions([PassthroughRequestOption.Instance]);
+            if (body is not null)
+                request.SetStreamContent(
+                    new MemoryStream(Encoding.UTF8.GetBytes(body.ToJsonString())),
+                    "application/json"
+                );
+
+            var stream = await _adapter.SendPrimitiveAsync<Stream>(request, RawErrorMapping, ct);
+            return await ReadPassthroughBodyAsync(stream, ct);
+        });
 
     /// <summary>The Kiota method for one of the five methods the passthrough sends.</summary>
     /// <param name="method">The HTTP method.</param>

@@ -73,10 +73,8 @@ public class DocumentBlueprintClientTests
         Assert.Contains("title", post.Body);
         Assert.Contains("Starter", post.Body);
         // Best-effort hydration re-reads the item by id.
-        Assert.Contains(
-            handler.Requests,
-            r =>
-                r.Method == HttpMethod.Get && r.Uri.AbsoluteUri.Contains($"document-blueprint/{id}")
+        Assert.Contains(handler.Requests, r =>
+            r.Method == HttpMethod.Get && r.Uri.AbsoluteUri.Contains($"document-blueprint/{id}")
         );
     }
 
@@ -143,13 +141,12 @@ public class DocumentBlueprintClientTests
     }
 
     /// <summary>A blueprint with a title and a featured image, as Umbraco returns it.</summary>
-    private static string ExistingBlueprint(Guid id) =>
-        $$"""
-            {"id":"{{id}}","documentType":{"id":"{{Guid.NewGuid()}}"},
-             "values":[{"alias":"title","culture":null,"segment":null,"value":"Old"},
-                       {"alias":"featuredImage","culture":null,"segment":null,"value":"img"}],
-             "variants":[{"culture":null,"segment":null,"name":"Post"}]}
-            """;
+    private static string ExistingBlueprint(Guid id) => $$"""
+        {"id":"{{id}}","documentType":{"id":"{{Guid.NewGuid()}}"},
+         "values":[{"alias":"title","culture":null,"segment":null,"value":"Old"},
+                   {"alias":"featuredImage","culture":null,"segment":null,"value":"img"}],
+         "variants":[{"culture":null,"segment":null,"name":"Post"}]}
+        """;
 
     [Fact]
     public async Task UpdateDocumentBlueprintAsync_MergesIntoTheBlueprint()

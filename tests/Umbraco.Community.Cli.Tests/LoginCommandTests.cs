@@ -38,8 +38,7 @@ public class LoginCommandTests
     private sealed record LoginRun(int Exit, string Stderr, bool Saved)
     {
         /// <summary>The error envelope's <c>category</c>.</summary>
-        public string? Category =>
-            JsonDocument.Parse(Stderr).RootElement.GetProperty("category").GetString();
+        public string? Category => JsonElement.Parse(Stderr).GetProperty("category").GetString();
     }
 
     /// <summary>

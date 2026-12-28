@@ -78,9 +78,8 @@ public class VerboseHttpHandlerTests
     [Fact]
     public async Task SendAsync_JsonResponse_LogsTheBody()
     {
-        var (log, _) = await Send(
-            new HttpRequestMessage(HttpMethod.Get, "https://x/a"),
-            () => Json("""{"id":"abc"}""")
+        var (log, _) = await Send(new HttpRequestMessage(HttpMethod.Get, "https://x/a"), () =>
+            Json("""{"id":"abc"}""")
         );
 
         Assert.Contains("""< {"id":"abc"}""", log);
@@ -99,9 +98,8 @@ public class VerboseHttpHandlerTests
     [Fact]
     public async Task SendAsync_ResponseBody_IsStillReadableByTheCaller()
     {
-        var (_, response) = await Send(
-            new HttpRequestMessage(HttpMethod.Get, "https://x/a"),
-            () => Json("""{"id":"abc"}""")
+        var (_, response) = await Send(new HttpRequestMessage(HttpMethod.Get, "https://x/a"), () =>
+            Json("""{"id":"abc"}""")
         );
 
         Assert.Equal(
@@ -163,17 +161,15 @@ public class VerboseHttpHandlerTests
     public async Task SendAsync_ClientSecretEchoedUnderNonSecretJsonName_IsScrubbed()
     {
         // SEC-AUTH-001: name-based redaction cannot see a secret under "echo".
-        var (log, _) = await Send(
-            TokenExchange("S3cr3t/Value+1"),
-            () =>
-                new HttpResponseMessage(HttpStatusCode.BadRequest)
-                {
-                    Content = new StringContent(
-                        """{"error":"invalid_client","echo":"client_secret=S3cr3t/Value+1"}""",
-                        Encoding.UTF8,
-                        "application/json"
-                    ),
-                }
+        var (log, _) = await Send(TokenExchange("S3cr3t/Value+1"), () =>
+            new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent(
+                    """{"error":"invalid_client","echo":"client_secret=S3cr3t/Value+1"}""",
+                    Encoding.UTF8,
+                    "application/json"
+                ),
+            }
         );
 
         Assert.DoesNotContain("S3cr3t/Value+1", log);
@@ -182,17 +178,15 @@ public class VerboseHttpHandlerTests
     [Fact]
     public async Task SendAsync_ClientSecretEchoedInPlainTextBody_IsScrubbed()
     {
-        var (log, _) = await Send(
-            TokenExchange("S3cr3tValue_DoNotLeak"),
-            () =>
-                new HttpResponseMessage(HttpStatusCode.BadRequest)
-                {
-                    Content = new StringContent(
-                        "Bad request: client_secret S3cr3tValue_DoNotLeak is unknown",
-                        Encoding.UTF8,
-                        "text/plain"
-                    ),
-                }
+        var (log, _) = await Send(TokenExchange("S3cr3tValue_DoNotLeak"), () =>
+            new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent(
+                    "Bad request: client_secret S3cr3tValue_DoNotLeak is unknown",
+                    Encoding.UTF8,
+                    "text/plain"
+                ),
+            }
         );
 
         Assert.Contains("client_secret [redacted] is unknown", log);
@@ -204,9 +198,8 @@ public class VerboseHttpHandlerTests
         var request = new HttpRequestMessage(HttpMethod.Get, "https://x/a");
         request.Headers.Authorization = new("Bearer", "bearer-token-value");
 
-        var (log, _) = await Send(
-            request,
-            () => Json("""{"message":"you sent bearer-token-value"}""")
+        var (log, _) = await Send(request, () =>
+            Json("""{"message":"you sent bearer-token-value"}""")
         );
 
         Assert.DoesNotContain("bearer-token-value", log);
@@ -224,9 +217,8 @@ public class VerboseHttpHandlerTests
     [Fact]
     public async Task SendAsync_TokenResponse_IsRedacted()
     {
-        var (log, _) = await Send(
-            new HttpRequestMessage(HttpMethod.Get, "https://x/a"),
-            () => Json("""{"access_token":"eyJhbGciOi","expires_in":300}""")
+        var (log, _) = await Send(new HttpRequestMessage(HttpMethod.Get, "https://x/a"), () =>
+            Json("""{"access_token":"eyJhbGciOi","expires_in":300}""")
         );
 
         Assert.DoesNotContain("eyJhbGciOi", log);
@@ -248,9 +240,8 @@ public class VerboseHttpHandlerTests
     {
         var body = $$"""{"text":"{{new string('a', 10_000)}}"}""";
 
-        var (log, _) = await Send(
-            new HttpRequestMessage(HttpMethod.Get, "https://x/a"),
-            () => Json(body)
+        var (log, _) = await Send(new HttpRequestMessage(HttpMethod.Get, "https://x/a"), () =>
+            Json(body)
         );
 
         Assert.Contains($"[truncated, {body.Length} chars in all]", log);
@@ -261,9 +252,8 @@ public class VerboseHttpHandlerTests
     {
         var body = $$"""{"text":"{{new string('a', 10_000)}}"}""";
 
-        var (log, _) = await Send(
-            new HttpRequestMessage(HttpMethod.Get, "https://x/a"),
-            () => Json(body)
+        var (log, _) = await Send(new HttpRequestMessage(HttpMethod.Get, "https://x/a"), () =>
+            Json(body)
         );
 
         Assert.DoesNotContain(new string('a', VerboseHttpHandler.MaxResponseBodyChars), log);
@@ -272,16 +262,14 @@ public class VerboseHttpHandlerTests
     [Fact]
     public async Task SendAsync_OctetStreamResponse_IsSummarisedNotPrinted()
     {
-        var (log, _) = await Send(
-            new HttpRequestMessage(HttpMethod.Get, "https://x/a"),
-            () =>
-                new HttpResponseMessage(HttpStatusCode.OK)
+        var (log, _) = await Send(new HttpRequestMessage(HttpMethod.Get, "https://x/a"), () =>
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(Encoding.UTF8.GetBytes("RAWBYTES"))
                 {
-                    Content = new ByteArrayContent(Encoding.UTF8.GetBytes("RAWBYTES"))
-                    {
-                        Headers = { ContentType = new("application/octet-stream") },
-                    },
-                }
+                    Headers = { ContentType = new("application/octet-stream") },
+                },
+            }
         );
 
         Assert.Contains("[body not shown: application/octet-stream, 8 bytes]", log);

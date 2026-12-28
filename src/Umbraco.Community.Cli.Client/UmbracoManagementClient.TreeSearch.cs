@@ -31,17 +31,15 @@ public sealed partial class UmbracoManagementClient
         int maxDepth,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync<IReadOnlyList<TreeItem>>(
-            ct,
-            async () =>
-                await WalkTreeAsync(
-                    parentId,
-                    depth: 1,
-                    ClampDepth(maxDepth),
-                    FetchDocumentTreePageAsync,
-                    ProjectDocument,
-                    ct
-                )
+        GuardedApiAsync<IReadOnlyList<TreeItem>>(ct, async () =>
+            await WalkTreeAsync(
+                parentId,
+                depth: 1,
+                ClampDepth(maxDepth),
+                FetchDocumentTreePageAsync,
+                ProjectDocument,
+                ct
+            )
         );
 
     /// <inheritdoc />
@@ -51,55 +49,47 @@ public sealed partial class UmbracoManagementClient
         int skip,
         int take,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.Item.Document.Search.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Query = query;
-                        if (parentId is { } p)
-                            c.QueryParameters.ParentId = p;
-                        c.QueryParameters.Skip = skip;
-                        c.QueryParameters.Take = take;
-                    },
-                    ct
-                );
-                return new PagedResponse<ContentItemResponse>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.Item.Document.Search.GetAsync(
+                c =>
                 {
-                    Total = (int)(paged?.Total ?? 0),
-                    // The search row's type reference has no alias; fill it as list does (#361).
-                    Items = await WithDocumentTypeAliasesAsync(
-                        (paged?.Items ?? []).Select(MapDocumentSearchItem),
-                        ct
-                    ),
-                };
-            }
-        );
+                    c.QueryParameters.Query = query;
+                    if (parentId is { } p)
+                        c.QueryParameters.ParentId = p;
+                    c.QueryParameters.Skip = skip;
+                    c.QueryParameters.Take = take;
+                },
+                ct
+            );
+            return new PagedResponse<ContentItemResponse>
+            {
+                Total = (int)(paged?.Total ?? 0),
+                // The search row's type reference has no alias; fill it as list does (#361).
+                Items = await WithDocumentTypeAliasesAsync(
+                    (paged?.Items ?? []).Select(MapDocumentSearchItem),
+                    ct
+                ),
+            };
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<IReadOnlyList<ContentItemResponse>>> FindContentByPathAsync(
         string path,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync<IReadOnlyList<ContentItemResponse>>(
-            ct,
-            async () =>
-            {
-                var match = await FindByPathAsync(
-                    path,
-                    FetchDocumentTreePageAsync,
-                    ProjectDocument,
-                    ct
-                );
-                // The tree row's type reference has no alias; fill it as list does (#361).
-                return match is null
-                    ? []
-                    : await WithDocumentTypeAliasesAsync([MapDocumentTreeItem(match)], ct);
-            }
-        );
+    ) => GuardedApiAsync<IReadOnlyList<ContentItemResponse>>(ct, async () =>
+        {
+            var match = await FindByPathAsync(
+                path,
+                FetchDocumentTreePageAsync,
+                ProjectDocument,
+                ct
+            );
+            // The tree row's type reference has no alias; fill it as list does (#361).
+            return match is null
+                ? []
+                : await WithDocumentTypeAliasesAsync([MapDocumentTreeItem(match)], ct);
+        });
 
     // ── Media tree + find ──────────────────────────────────────────────────────
 
@@ -109,17 +99,15 @@ public sealed partial class UmbracoManagementClient
         int maxDepth,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync<IReadOnlyList<TreeItem>>(
-            ct,
-            async () =>
-                await WalkTreeAsync(
-                    parentId,
-                    depth: 1,
-                    ClampDepth(maxDepth),
-                    FetchMediaTreePageAsync,
-                    ProjectMedia,
-                    ct
-                )
+        GuardedApiAsync<IReadOnlyList<TreeItem>>(ct, async () =>
+            await WalkTreeAsync(
+                parentId,
+                depth: 1,
+                ClampDepth(maxDepth),
+                FetchMediaTreePageAsync,
+                ProjectMedia,
+                ct
+            )
         );
 
     /// <inheritdoc />
@@ -129,43 +117,35 @@ public sealed partial class UmbracoManagementClient
         int skip,
         int take,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.Item.Media.Search.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Query = query;
-                        if (parentId is { } p)
-                            c.QueryParameters.ParentId = p;
-                        c.QueryParameters.Skip = skip;
-                        c.QueryParameters.Take = take;
-                    },
-                    ct
-                );
-                return new PagedResponse<MediaItemResponse>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.Item.Media.Search.GetAsync(
+                c =>
                 {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = (paged?.Items ?? []).Select(MapMediaSearchItem).ToList(),
-                };
-            }
-        );
+                    c.QueryParameters.Query = query;
+                    if (parentId is { } p)
+                        c.QueryParameters.ParentId = p;
+                    c.QueryParameters.Skip = skip;
+                    c.QueryParameters.Take = take;
+                },
+                ct
+            );
+            return new PagedResponse<MediaItemResponse>
+            {
+                Total = (int)(paged?.Total ?? 0),
+                Items = (paged?.Items ?? []).Select(MapMediaSearchItem).ToList(),
+            };
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<IReadOnlyList<MediaItemResponse>>> FindMediaByPathAsync(
         string path,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync<IReadOnlyList<MediaItemResponse>>(
-            ct,
-            async () =>
-            {
-                var match = await FindByPathAsync(path, FetchMediaTreePageAsync, ProjectMedia, ct);
-                return match is null ? [] : [MapMediaTreeItem(match)];
-            }
-        );
+    ) => GuardedApiAsync<IReadOnlyList<MediaItemResponse>>(ct, async () =>
+        {
+            var match = await FindByPathAsync(path, FetchMediaTreePageAsync, ProjectMedia, ct);
+            return match is null ? [] : [MapMediaTreeItem(match)];
+        });
 
     // ── Shared traversal ───────────────────────────────────────────────────────
 

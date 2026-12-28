@@ -38,7 +38,9 @@ public static class ContentUpdateCommand
         // A --template change needs no body (#208), so --template is an alternative too.
         var body = new JsonBodyOption(
             "Path to a JSON file (or - for stdin) containing the update request body."
-        ).BodyRequiredUnless("--schema", "--template");
+        )
+            .BodyRequiredUnless("--schema", "--template")
+            .WithAllowUnknownKeys(typed: true);
         var replaceOpt = new Option<bool>("--replace")
         {
             Description =
@@ -46,10 +48,8 @@ public static class ContentUpdateCommand
                 + "Anything absent from the body is cleared.",
         };
         // Replacing drops whatever is not given, which the CLI cannot restore (docs/conventions.md 5.2).
-        cmd.DestructiveWith(
-            replaceOpt,
-            _ =>
-                "Replace this content item's values and variants, clearing anything the body leaves out?"
+        cmd.DestructiveWith(replaceOpt, _ =>
+            "Replace this content item's values and variants, clearing anything the body leaves out?"
         );
         var templateOpt = new Option<string?>("--template")
         {
@@ -101,8 +101,10 @@ public static class ContentUpdateCommand
                         // No body means a template-only change: an empty request merges as
                         // "change nothing", so only the --template below takes effect.
                         var request = body.HasBody(parseResult)
-                            ? JsonSerializer.Deserialize<UpdateContentRequest>(
-                                await body.ReadAsync(parseResult, c)
+                            ? JsonBodyModel.Deserialize<UpdateContentRequest>(
+                                await body.ReadAsync(parseResult, c),
+                                body.UnknownKeysAllowed(parseResult),
+                                "the content update schema"
                             ) ?? throw new InvalidInputException("Invalid JSON body.")
                             : new UpdateContentRequest();
 

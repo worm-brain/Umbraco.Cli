@@ -20,14 +20,30 @@ public static class ContentPipeline
     /// <param name="client">The authenticated management client.</param>
     /// <param name="snapshotPath">The snapshot file path, or <c>-</c> for stdin.</param>
     /// <param name="ct">Cancellation token.</param>
+    /// <param name="refuseCrossMajor">
+    /// Refuse a snapshot from another Umbraco major instead of warning (ADR 0016): set by a real
+    /// <c>apply</c> without <c>--allow-cross-major</c>.
+    /// </param>
     /// <returns>The computed diff, or the export failure. Snapshot load errors surface as exceptions the executor maps to a clean error.</returns>
+    /// <exception cref="SafetyRefusalException">
+    /// <paramref name="refuseCrossMajor"/> is set and the snapshot's major is not the site's.
+    /// </exception>
     public static async Task<UmbracoResponse<ContentDiff>> DiffAgainstLiveAsync(
         IUmbracoManagementClient client,
         string snapshotPath,
-        CancellationToken ct
+        CancellationToken ct,
+        bool refuseCrossMajor = false
     )
     {
         var desired = await ContentFile.LoadAsync(snapshotPath, ct);
+        // Before the live export, so a refusal reads nothing more.
+        await CrossMajorSync.CheckAsync(
+            client,
+            "content",
+            desired.UmbracoVersion,
+            refuseCrossMajor,
+            ct
+        );
         var current = await ContentExporter.ExportAsync(client, desired.Root, ct);
         if (!current.IsSuccess)
             return UmbracoResponse<ContentDiff>.FailureFrom(current);

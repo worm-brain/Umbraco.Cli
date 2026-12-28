@@ -57,6 +57,17 @@ public sealed class ContentSnapshot
     [JsonPropertyName("root")]
     public Guid? Root { get; init; }
 
+    /// <summary>
+    /// The Umbraco version of the site the snapshot was exported from, as its
+    /// <c>server/information</c> reports it (ADR 0016). <c>content diff</c> warns, and
+    /// <c>content apply</c> refuses without <c>--allow-cross-major</c>, when its major differs from
+    /// the target's. Null (and left out of the file) when unknown, including every snapshot written
+    /// before the field existed; then nothing is checked. An optional header, so it does not change
+    /// <see cref="ContentVersion"/>.
+    /// </summary>
+    [JsonPropertyName("umbracoVersion")]
+    public string? UmbracoVersion { get; set; }
+
     /// <summary>The documents in the subtree, in tree pre-order (parents before children).</summary>
     [JsonPropertyName("documents")]
     public List<ContentNode> Documents { get; init; } = [];
@@ -98,8 +109,8 @@ public sealed class ContentSnapshot
     /// <exception cref="JsonException">The text is not valid JSON, is not a snapshot, or is an unsupported version.</exception>
     public static ContentSnapshot FromJson(string json)
     {
-        var root =
-            JsonNode.Parse(json) ?? throw new JsonException("The snapshot is empty or null.");
+        var root = JsonNode.Parse(json)
+            ?? throw new JsonException("The snapshot is empty or null.");
 
         // Unwrap a CLI success envelope ({status, data:{...}, meta}) so a snapshot piped directly
         // from `content export` (which emits the envelope on stdout) still loads.

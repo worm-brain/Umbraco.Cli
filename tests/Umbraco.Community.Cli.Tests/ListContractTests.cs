@@ -64,7 +64,7 @@ public class ListContractTests
                 12
             )
         );
-        return JsonDocument.Parse(json).RootElement.Clone();
+        return JsonElement.Parse(json).Clone();
     }
 
     [Fact]

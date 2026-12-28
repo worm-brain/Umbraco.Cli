@@ -161,7 +161,7 @@ public static class DocumentBlueprintCommand
         };
         var body = new JsonBodyOption(
             "Path to a JSON file (or - for stdin) with the full create body; the field flags go in the body instead."
-        );
+        ).WithAllowUnknownKeys(typed: true);
         var idOpt = new Option<Guid?>("--id")
         {
             Description = "Optional client-supplied id, so a retried create is idempotent.",
@@ -263,9 +263,11 @@ public static class DocumentBlueprintCommand
                         if (body.HasBody(parseResult))
                         {
                             var json = await body.ReadAsync(parseResult, c);
-                            request =
-                                JsonSerializer.Deserialize<CreateDocumentBlueprintRequest>(json)
-                                ?? throw new InvalidInputException("Invalid JSON body.");
+                            request = JsonBodyModel.Deserialize<CreateDocumentBlueprintRequest>(
+                                json,
+                                body.UnknownKeysAllowed(parseResult),
+                                "the document blueprint create schema"
+                            ) ?? throw new InvalidInputException("Invalid JSON body.");
                         }
                         else
                         {
@@ -328,7 +330,7 @@ public static class DocumentBlueprintCommand
         };
         var body = new JsonBodyOption(
             "Path to a JSON file (or - for stdin) with the update body; merged into the blueprint unless --replace (overrides --name)."
-        );
+        ).WithAllowUnknownKeys(typed: true);
         // #242: content update merges and blueprint update replaced, so the same body lost fields
         // on one and not the other. Both merge now; --replace is the way to the old behaviour.
         var replaceOpt = new Option<bool>("--replace")
@@ -337,9 +339,8 @@ public static class DocumentBlueprintCommand
                 "Replace the blueprint's values and variants with the ones given, instead of merging.",
         };
         // Replacing drops whatever is not given, which the CLI cannot restore (docs/conventions.md 5.2).
-        cmd.DestructiveWith(
-            replaceOpt,
-            _ => "Replace this blueprint's values and variants, clearing anything not given?"
+        cmd.DestructiveWith(replaceOpt, _ =>
+            "Replace this blueprint's values and variants, clearing anything not given?"
         );
         cmd.Add(idArg);
         cmd.Add(nameOpt);
@@ -378,9 +379,11 @@ public static class DocumentBlueprintCommand
                         if (body.HasBody(parseResult))
                         {
                             var json = await body.ReadAsync(parseResult, c);
-                            request =
-                                JsonSerializer.Deserialize<UpdateDocumentBlueprintRequest>(json)
-                                ?? throw new InvalidInputException("Invalid JSON body.");
+                            request = JsonBodyModel.Deserialize<UpdateDocumentBlueprintRequest>(
+                                json,
+                                body.UnknownKeysAllowed(parseResult),
+                                "the document blueprint update schema"
+                            ) ?? throw new InvalidInputException("Invalid JSON body.");
                         }
                         else
                         {

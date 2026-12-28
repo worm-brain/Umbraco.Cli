@@ -163,11 +163,15 @@ public class ContentBodyNormaliserTests
     // ── #291: read-only editors ──────────────────────────────────────────────
 
     /// <summary>A body with a Label value (set by site code) and a text value.</summary>
-    private static JsonNode LabelledBody(string submittedAt, string title) =>
+    private static JsonNode LabelledBody(
+        string submittedAt,
+        string title,
+        string labelEditor = "Umbraco.Label"
+    ) =>
         JsonNode.Parse(
             $$"""
             {"values":[
-              {"editorAlias":"Umbraco.Label","alias":"submittedAt","culture":null,"segment":null,"value":"{{submittedAt}}"},
+              {"editorAlias":"{{labelEditor}}","alias":"submittedAt","culture":null,"segment":null,"value":"{{submittedAt}}"},
               {"editorAlias":"Umbraco.TextBox","alias":"title","culture":null,"segment":null,"value":"{{title}}"}
             ]}
             """
@@ -180,6 +184,19 @@ public class ContentBodyNormaliserTests
         // never make them equal, and the diff must not report them.
         var source = ContentBodyNormaliser.ForComparison(LabelledBody("2026-09-01", "Hi"));
         var target = ContentBodyNormaliser.ForComparison(LabelledBody("2026-09-28", "Hi"));
+
+        Assert.True(JsonNode.DeepEquals(source, target));
+    }
+
+    [Theory]
+    [InlineData("Umbraco.Label.Text")]
+    [InlineData("Umbraco.Label.DateTime")]
+    [InlineData("Umbraco.Label.Integer")]
+    public void ForComparison_Umbraco19LabelValuesThatDiffer_CompareEqual(string editor)
+    {
+        // ADR 0013: Umbraco 19 splits the label editor by value type; each alias is read only.
+        var source = ContentBodyNormaliser.ForComparison(LabelledBody("2026-09-01", "Hi", editor));
+        var target = ContentBodyNormaliser.ForComparison(LabelledBody("2026-09-28", "Hi", editor));
 
         Assert.True(JsonNode.DeepEquals(source, target));
     }

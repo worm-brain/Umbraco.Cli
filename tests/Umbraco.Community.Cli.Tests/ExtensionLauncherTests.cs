@@ -56,14 +56,11 @@ public sealed class ExtensionLauncherTests : IDisposable
             new UmbracoManagementClientFactory(),
             new MutationInterceptState()
         );
-        return new ExtensionLauncher(
-            contexts,
-            (exe, args, env, _) =>
-            {
-                _ran = (exe, args, env);
-                return Task.FromResult(exitCode);
-            }
-        );
+        return new ExtensionLauncher(contexts, (exe, args, env, _) =>
+        {
+            _ran = (exe, args, env);
+            return Task.FromResult(exitCode);
+        });
     }
 
     private static ExtensionInvocation Foo(
@@ -97,7 +94,7 @@ public sealed class ExtensionLauncherTests : IDisposable
     }
 
     private static string? CategoryIn(string stderr) =>
-        JsonDocument.Parse(stderr).RootElement.GetProperty("category").GetString();
+        JsonElement.Parse(stderr).GetProperty("category").GetString();
 
     [Fact]
     public async Task RunAsync_Allowed_RunsTheExecutableWithTheArgumentsAndReturnsItsExitCode()

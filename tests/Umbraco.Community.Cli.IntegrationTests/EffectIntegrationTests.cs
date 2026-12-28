@@ -354,7 +354,7 @@ public sealed class EffectIntegrationTests(LiveInstanceFixture live) : LiveTestB
 
     /// <summary>The <c>data</c> array of a command's JSON envelope.</summary>
     private static JsonElement Data(CliResult result) =>
-        JsonDocument.Parse(result.Stdout).RootElement.GetProperty("data");
+        JsonElement.Parse(result.Stdout).GetProperty("data");
 
     [Fact]
     public void Update_ThenExport_RenamesWithoutAddingAVariant()

@@ -398,17 +398,13 @@ public class TypeLookupAndDictionaryTests
         var sent = handler.BodyOf(HttpMethod.Put, $"/dictionary/{id}").AsObject();
         var translations = sent["translations"]!.AsArray();
         Assert.Equal(2, translations.Count);
-        Assert.Contains(
-            translations,
-            t =>
-                t!["isoCode"]!.GetValue<string>() == "en-US"
-                && t["translation"]!.GetValue<string>() == "Home"
+        Assert.Contains(translations, t =>
+            t!["isoCode"]!.GetValue<string>() == "en-US"
+            && t["translation"]!.GetValue<string>() == "Home"
         );
-        Assert.Contains(
-            translations,
-            t =>
-                t!["isoCode"]!.GetValue<string>() == "da-DK"
-                && t["translation"]!.GetValue<string>() == "Forside"
+        Assert.Contains(translations, t =>
+            t!["isoCode"]!.GetValue<string>() == "da-DK"
+            && t["translation"]!.GetValue<string>() == "Forside"
         );
     }
 

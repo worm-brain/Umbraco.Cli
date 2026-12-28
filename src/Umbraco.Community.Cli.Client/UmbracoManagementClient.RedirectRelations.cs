@@ -17,24 +17,20 @@ public sealed partial class UmbracoManagementClient
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.RedirectManagement.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Skip = skip;
-                        c.QueryParameters.Take = take;
-                        if (!string.IsNullOrEmpty(filter))
-                            c.QueryParameters.Filter = filter;
-                    },
-                    ct
-                );
-                return MapRedirects(paged);
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.RedirectManagement.GetAsync(
+                c =>
+                {
+                    c.QueryParameters.Skip = skip;
+                    c.QueryParameters.Take = take;
+                    if (!string.IsNullOrEmpty(filter))
+                        c.QueryParameters.Filter = filter;
+                },
+                ct
+            );
+            return MapRedirects(paged);
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<PagedResponse<RedirectResponse>>> GetRedirectsForContentAsync(
@@ -42,59 +38,47 @@ public sealed partial class UmbracoManagementClient
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api
-                    .Umbraco.Management.Api.V1.RedirectManagement[contentKey]
-                    .GetAsync(
-                        c =>
-                        {
-                            c.QueryParameters.Skip = skip;
-                            c.QueryParameters.Take = take;
-                        },
-                        ct
-                    );
-                return MapRedirects(paged);
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api
+                .Umbraco.Management.Api.V1.RedirectManagement[contentKey]
+                .GetAsync(
+                    c =>
+                    {
+                        c.QueryParameters.Skip = skip;
+                        c.QueryParameters.Take = take;
+                    },
+                    ct
+                );
+            return MapRedirects(paged);
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<RedirectStatusResponse>> GetRedirectStatusAsync(
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var s = await _api.Umbraco.Management.Api.V1.RedirectManagement.Status.GetAsync(
+                cancellationToken: ct
+            );
+            return new RedirectStatusResponse
             {
-                var s = await _api.Umbraco.Management.Api.V1.RedirectManagement.Status.GetAsync(
-                    cancellationToken: ct
-                );
-                return new RedirectStatusResponse
-                {
-                    Enabled = s?.Status == Gen.RedirectStatusModel.Enabled,
-                    UserIsAdmin = s?.UserIsAdmin ?? false,
-                };
-            }
-        );
+                Enabled = s?.Status == Gen.RedirectStatusModel.Enabled,
+                UserIsAdmin = s?.UserIsAdmin ?? false,
+            };
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<Empty>> DeleteRedirectAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.RedirectManagement[id]
-                    .DeleteAsync(cancellationToken: ct);
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.RedirectManagement[id]
+                .DeleteAsync(cancellationToken: ct);
+            return Empty.Value;
+        });
 
     /// <summary>
     /// Sets redirect tracking, then re-reads the status and fails if it did not change (#249).
@@ -108,27 +92,37 @@ public sealed partial class UmbracoManagementClient
     /// <param name="ct">Cancellation token.</param>
     /// <returns>
     /// Success when the re-read status matches; otherwise an <c>unexpected_response</c> failure
-    /// naming the configuration setting, or the failure of the write or the re-read.
+    /// naming the configuration setting, or the failure of the write or the re-read. On Umbraco
+    /// 19+, which has no endpoint for it, a <c>request_rejected</c> failure naming the setting,
+    /// with nothing sent.
     /// </returns>
     public async Task<UmbracoResponse<Empty>> SetRedirectTrackingAsync(
         bool enabled,
         CancellationToken ct = default
     )
     {
-        var set = await GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api.Umbraco.Management.Api.V1.RedirectManagement.Status.PostAsync(
-                    c =>
-                        c.QueryParameters.Status = enabled
-                            ? Gen.RedirectStatusModel.Enabled
-                            : Gen.RedirectStatusModel.Disabled,
-                    ct
-                );
-                return Empty.Value;
-            }
-        );
+        // Umbraco 19 removed the endpoint (ADR 0013): only configuration sets tracking there, so say
+        // so up front rather than send a request that can only 404. An unknown version still tries.
+        if (VersionSupport.MajorOf(await GetServerVersionAsync(ct)) >= 19)
+            return UmbracoResponse<Empty>.Failure(
+                0,
+                "Umbraco 19 and later set URL-redirect tracking by configuration only: set "
+                    + $"Umbraco:CMS:WebRouting:DisableRedirectUrlTracking to {(!enabled).ToString().ToLowerInvariant()} "
+                    + "in appsettings and restart the site.",
+                FailureCategory.RequestRejected
+            );
+
+        var set = await GuardedApiAsync(ct, async () =>
+        {
+            await _api.Umbraco.Management.Api.V1.RedirectManagement.Status.PostAsync(
+                c =>
+                    c.QueryParameters.Status = enabled
+                        ? Gen.RedirectStatusModel.Enabled
+                        : Gen.RedirectStatusModel.Disabled,
+                ct
+            );
+            return Empty.Value;
+        });
         if (!set.IsSuccess)
             return set;
 
@@ -180,45 +174,36 @@ public sealed partial class UmbracoManagementClient
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.RelationType.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Skip = skip;
-                        c.QueryParameters.Take = take;
-                    },
-                    ct
-                );
-                return new PagedResponse<RelationTypeResponse>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.RelationType.GetAsync(
+                c =>
                 {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = (paged?.Items ?? []).Select(MapRelationType).ToList(),
-                };
-            }
-        );
+                    c.QueryParameters.Skip = skip;
+                    c.QueryParameters.Take = take;
+                },
+                ct
+            );
+            return new PagedResponse<RelationTypeResponse>
+            {
+                Total = (int)(paged?.Total ?? 0),
+                Items = (paged?.Items ?? []).Select(MapRelationType).ToList(),
+            };
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<RelationTypeResponse>> GetRelationTypeByIdAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // A 200 with no body is not a relation type (#119).
-                var t =
-                    await _api
-                        .Umbraco.Management.Api.V1.RelationType[id]
-                        .GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No relation type found with id '{id}'.");
-                return MapRelationType(t);
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // A 200 with no body is not a relation type (#119).
+            var t = await _api
+                .Umbraco.Management.Api.V1.RelationType[id]
+                .GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No relation type found with id '{id}'.");
+            return MapRelationType(t);
+        });
 
     /// <summary>Maps a generated relation-type model to the command-facing DTO.</summary>
     /// <param name="t">The generated model.</param>
@@ -243,28 +228,24 @@ public sealed partial class UmbracoManagementClient
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api
+                .Umbraco.Management.Api.V1.Relation.Type[relationTypeId]
+                .GetAsync(
+                    c =>
+                    {
+                        c.QueryParameters.Skip = skip;
+                        c.QueryParameters.Take = take;
+                    },
+                    ct
+                );
+            return new PagedResponse<RelationResponse>
             {
-                var paged = await _api
-                    .Umbraco.Management.Api.V1.Relation.Type[relationTypeId]
-                    .GetAsync(
-                        c =>
-                        {
-                            c.QueryParameters.Skip = skip;
-                            c.QueryParameters.Take = take;
-                        },
-                        ct
-                    );
-                return new PagedResponse<RelationResponse>
-                {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = (paged?.Items ?? []).Select(MapRelation).ToList(),
-                };
-            }
-        );
+                Total = (int)(paged?.Total ?? 0),
+                Items = (paged?.Items ?? []).Select(MapRelation).ToList(),
+            };
+        });
 
     /// <summary>Maps a generated relation model to the command-facing DTO.</summary>
     /// <param name="r">The generated model.</param>

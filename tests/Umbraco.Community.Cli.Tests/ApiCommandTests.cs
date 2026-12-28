@@ -116,7 +116,7 @@ public sealed class ApiCommandTests : IDisposable
         }
     }
 
-    private static JsonElement Json(string text) => JsonDocument.Parse(text).RootElement;
+    private static JsonElement Json(string text) => JsonElement.Parse(text);
 
     private static string? Category(string stderr) =>
         Json(stderr).GetProperty("category").GetString();

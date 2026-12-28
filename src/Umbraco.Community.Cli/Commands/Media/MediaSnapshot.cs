@@ -160,8 +160,7 @@ public sealed class MediaSnapshot
                     + $"'{CurrentVersion}'). Re-export with a matching CLI version."
             );
 
-        var snapshot =
-            obj.Deserialize<MediaSnapshot>(SerializerOptions)
+        var snapshot = obj.Deserialize<MediaSnapshot>(SerializerOptions)
             ?? throw new JsonException("The snapshot could not be parsed.");
 
         // A snapshot can come from someone else, and apply uploads the files it names: a path

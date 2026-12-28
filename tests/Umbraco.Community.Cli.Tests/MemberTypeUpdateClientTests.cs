@@ -15,19 +15,18 @@ public class MemberTypeUpdateClientTests
         new(new HttpClient(handler) { BaseAddress = new Uri("https://example.com/") });
 
     /// <summary>A member-type GET body carrying a property the typed update model would drop.</summary>
-    private static string MemberTypeJson(Guid id) =>
-        $$"""
-            {
-              "id": "{{id}}",
-              "name": "Author",
-              "alias": "author",
-              "description": "Original",
-              "icon": "icon-user",
-              "properties": [ { "alias": "bio", "name": "Bio" } ],
-              "containers": [],
-              "compositions": []
-            }
-            """;
+    private static string MemberTypeJson(Guid id) => $$"""
+        {
+          "id": "{{id}}",
+          "name": "Author",
+          "alias": "author",
+          "description": "Original",
+          "icon": "icon-user",
+          "properties": [ { "alias": "bio", "name": "Bio" } ],
+          "containers": [],
+          "compositions": []
+        }
+        """;
 
     [Fact]
     public async Task UpdateMemberTypeAsync_PatchesSuppliedFields_AndPreservesProperties()

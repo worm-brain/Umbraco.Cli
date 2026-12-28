@@ -70,24 +70,22 @@ public sealed partial class UmbracoManagementClient
         CancellationToken ct
     )
     {
-        var result = await GuardedApiAsync(
-            ct,
-            () =>
-                kind switch
-                {
-                    EntityKind.Template => FindTemplateIdAsync(reference, ct),
-                    EntityKind.DocumentType => FindDocumentTypeIdAsync(reference, ct),
-                    EntityKind.MediaType => FindMediaTypeIdAsync(reference, ct),
-                    EntityKind.MemberType => FindMemberTypeIdAsync(reference, ct),
-                    EntityKind.DataType => FindDataTypeIdAsync(reference, ct),
-                    EntityKind.UserGroup => FindUserGroupIdAsync(reference, ct),
-                    EntityKind.MemberGroup => FindMemberGroupIdAsync(reference, ct),
-                    EntityKind.DictionaryItem => FindDictionaryIdAsync(reference, ct),
-                    EntityKind.RelationType => FindRelationTypeIdAsync(reference, ct),
-                    EntityKind.Webhook => FindWebhookIdAsync(reference, ct),
-                    EntityKind.User => FindUserIdAsync(reference, ct),
-                    _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
-                }
+        var result = await GuardedApiAsync(ct, () =>
+            kind switch
+            {
+                EntityKind.Template => FindTemplateIdAsync(reference, ct),
+                EntityKind.DocumentType => FindDocumentTypeIdAsync(reference, ct),
+                EntityKind.MediaType => FindMediaTypeIdAsync(reference, ct),
+                EntityKind.MemberType => FindMemberTypeIdAsync(reference, ct),
+                EntityKind.DataType => FindDataTypeIdAsync(reference, ct),
+                EntityKind.UserGroup => FindUserGroupIdAsync(reference, ct),
+                EntityKind.MemberGroup => FindMemberGroupIdAsync(reference, ct),
+                EntityKind.DictionaryItem => FindDictionaryIdAsync(reference, ct),
+                EntityKind.RelationType => FindRelationTypeIdAsync(reference, ct),
+                EntityKind.Webhook => FindWebhookIdAsync(reference, ct),
+                EntityKind.User => FindUserIdAsync(reference, ct),
+                _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+            }
         );
         if (result.IsSuccess)
             _resolved[(kind, reference)] = result.Data;
@@ -214,7 +212,9 @@ public sealed partial class UmbracoManagementClient
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The groups as candidates (names; member groups have no alias).</returns>
     private async Task<List<ReferenceCandidate>> MemberGroupCandidatesAsync(CancellationToken ct) =>
-        _memberGroupCandidates ??= await ReadAllPagesAsync(async (skip, take) => (
+        _memberGroupCandidates ??= await ReadAllPagesAsync(
+            async (skip, take) =>
+                (
                     await _api.Umbraco.Management.Api.V1.Tree.MemberGroup.Root.GetAsync(
                         c =>
                         {
@@ -223,7 +223,12 @@ public sealed partial class UmbracoManagementClient
                         },
                         ct
                     )
-                )?.Items?.Where(i => i.Id is not null).Select(i => new ReferenceCandidate(i.Id!.Value, null, i.Name)).ToList() ?? []);
+                )
+                    ?.Items?.Where(i => i.Id is not null)
+                    .Select(i => new ReferenceCandidate(i.Id!.Value, null, i.Name))
+                    .ToList()
+                ?? []
+        );
 
     /// <summary>
     /// Resolves a dictionary key (#211). Every page of the dictionary is read: the old lookup read
@@ -235,7 +240,9 @@ public sealed partial class UmbracoManagementClient
     /// <exception cref="ApiException">No match (404) or an ambiguous key (409).</exception>
     private async Task<Guid> FindDictionaryIdAsync(string reference, CancellationToken ct)
     {
-        _dictionaryCandidates ??= await ReadAllPagesAsync(async (skip, take) => (
+        _dictionaryCandidates ??= await ReadAllPagesAsync(
+            async (skip, take) =>
+                (
                     await _api.Umbraco.Management.Api.V1.Dictionary.GetAsync(
                         c =>
                         {
@@ -244,7 +251,12 @@ public sealed partial class UmbracoManagementClient
                         },
                         ct
                     )
-                )?.Items?.Where(i => i.Id is not null).Select(i => new ReferenceCandidate(i.Id!.Value, null, i.Name)).ToList() ?? []);
+                )
+                    ?.Items?.Where(i => i.Id is not null)
+                    .Select(i => new ReferenceCandidate(i.Id!.Value, null, i.Name))
+                    .ToList()
+                ?? []
+        );
         return ReferenceMatch.Pick(EntityKind.DictionaryItem, reference, _dictionaryCandidates);
     }
 
@@ -260,7 +272,9 @@ public sealed partial class UmbracoManagementClient
     /// <exception cref="ApiException">No match (404) or an ambiguous name (409).</exception>
     private async Task<Guid> FindRelationTypeIdAsync(string reference, CancellationToken ct)
     {
-        _relationTypeCandidates ??= await ReadAllPagesAsync(async (skip, take) => (
+        _relationTypeCandidates ??= await ReadAllPagesAsync(
+            async (skip, take) =>
+                (
                     await _api.Umbraco.Management.Api.V1.RelationType.GetAsync(
                         c =>
                         {
@@ -269,7 +283,12 @@ public sealed partial class UmbracoManagementClient
                         },
                         ct
                     )
-                )?.Items?.Where(t => t.Id is not null).Select(t => new ReferenceCandidate(t.Id!.Value, t.Alias, t.Name)).ToList() ?? []);
+                )
+                    ?.Items?.Where(t => t.Id is not null)
+                    .Select(t => new ReferenceCandidate(t.Id!.Value, t.Alias, t.Name))
+                    .ToList()
+                ?? []
+        );
         return ReferenceMatch.Pick(EntityKind.RelationType, reference, _relationTypeCandidates);
     }
 
@@ -285,7 +304,9 @@ public sealed partial class UmbracoManagementClient
     /// <exception cref="ApiException">No match (404) or an ambiguous username (409).</exception>
     private async Task<Guid> FindUserIdAsync(string reference, CancellationToken ct)
     {
-        var users = await ReadAllPagesAsync(async (skip, take) => (
+        var users = await ReadAllPagesAsync(
+            async (skip, take) =>
+                (
                     await _api.Umbraco.Management.Api.V1.User.GetAsync(
                         c =>
                         {
@@ -294,7 +315,12 @@ public sealed partial class UmbracoManagementClient
                         },
                         ct
                     )
-                )?.Items?.Where(u => u.Id is not null).Select(u => new ReferenceCandidate(u.Id!.Value, u.Email, u.UserName)).ToList() ?? []);
+                )
+                    ?.Items?.Where(u => u.Id is not null)
+                    .Select(u => new ReferenceCandidate(u.Id!.Value, u.Email, u.UserName))
+                    .ToList()
+                ?? []
+        );
         return ReferenceMatch.Pick(EntityKind.User, reference, users);
     }
 

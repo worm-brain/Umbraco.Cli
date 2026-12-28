@@ -62,6 +62,20 @@ public sealed class SchemaSnapshot
     [JsonPropertyName("dictionaryValueFormat")]
     public string? DictionaryValueFormat { get; set; }
 
+    /// <summary>
+    /// The Umbraco version of the site the snapshot was exported from, as its
+    /// <c>server/information</c> reports it (ADR 0016). <c>schema diff</c> warns, and
+    /// <c>schema apply</c> refuses without <c>--allow-cross-major</c>, when its major differs from
+    /// the target's.
+    /// <para>
+    /// Null (and left out of the file) when unknown: a snapshot written before the field existed,
+    /// or a site whose version could not be read; then nothing is checked. An optional header like
+    /// <see cref="DictionaryValueFormat"/>, so it does not change the layout version.
+    /// </para>
+    /// </summary>
+    [JsonPropertyName("umbracoVersion")]
+    public string? UmbracoVersion { get; set; }
+
     // Every section below is nullable, and null means ABSENT: the snapshot does not manage that
     // kind, so diff and apply skip it and --prune deletes none of it (#292 for the files, #198 for
     // the rest). A snapshot built in code starts with every type section present and empty, as an
@@ -181,8 +195,8 @@ public sealed class SchemaSnapshot
     /// <exception cref="JsonException">The text is not valid JSON, is not a snapshot, or is an unsupported version.</exception>
     public static SchemaSnapshot FromJson(string json)
     {
-        var root =
-            JsonNode.Parse(json) ?? throw new JsonException("The snapshot is empty or null.");
+        var root = JsonNode.Parse(json)
+            ?? throw new JsonException("The snapshot is empty or null.");
 
         // Unwrap a CLI success envelope ({status, data:{...}, meta}) so a snapshot piped
         // directly from `schema export` (which emits the envelope on stdout) still loads.
@@ -220,8 +234,7 @@ public sealed class SchemaSnapshot
                     + "Re-export with a matching CLI version."
             );
 
-        var snapshot =
-            obj.Deserialize<SchemaSnapshot>(SerializerOptions)
+        var snapshot = obj.Deserialize<SchemaSnapshot>(SerializerOptions)
             ?? throw new JsonException("The snapshot could not be parsed.");
 
         // #198: a section the file leaves out (or sets to null) is absent, not empty, so a

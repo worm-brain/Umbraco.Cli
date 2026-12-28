@@ -19,55 +19,47 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<TypeUsage>> GetDocumentTypeUsageAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var counts = await CachedCountsAsync(
-                    () => _documentsByType,
-                    t => _documentsByType = t,
-                    CountDocumentsByTypeAsync,
-                    ct
-                );
-                var composedBy = await _api
-                    .Umbraco.Management.Api.V1.DocumentType[id]
-                    .CompositionReferences.GetAsync(cancellationToken: ct);
-                var type = await _api
-                    .Umbraco.Management.Api.V1.DocumentType[id]
-                    .GetAsync(cancellationToken: ct);
-                return new TypeUsage(
-                    counts.GetValueOrDefault(id),
-                    [.. (composedBy ?? []).Select(c => c.Name ?? c.Id?.ToString() ?? "")],
-                    type?.IsElement == true
-                );
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var counts = await CachedCountsAsync(
+                () => _documentsByType,
+                t => _documentsByType = t,
+                CountDocumentsByTypeAsync,
+                ct
+            );
+            var composedBy = await _api
+                .Umbraco.Management.Api.V1.DocumentType[id]
+                .CompositionReferences.GetAsync(cancellationToken: ct);
+            var type = await _api
+                .Umbraco.Management.Api.V1.DocumentType[id]
+                .GetAsync(cancellationToken: ct);
+            return new TypeUsage(
+                counts.GetValueOrDefault(id),
+                [.. (composedBy ?? []).Select(c => c.Name ?? c.Id?.ToString() ?? "")],
+                type?.IsElement == true
+            );
+        });
 
     /// <inheritdoc />
     public Task<UmbracoResponse<TypeUsage>> GetMediaTypeUsageAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var counts = await CachedCountsAsync(
-                    () => _mediaByType,
-                    t => _mediaByType = t,
-                    CountMediaByTypeAsync,
-                    ct
-                );
-                var composedBy = await _api
-                    .Umbraco.Management.Api.V1.MediaType[id]
-                    .CompositionReferences.GetAsync(cancellationToken: ct);
-                return new TypeUsage(
-                    counts.GetValueOrDefault(id),
-                    [.. (composedBy ?? []).Select(c => c.Name ?? c.Id?.ToString() ?? "")]
-                );
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var counts = await CachedCountsAsync(
+                () => _mediaByType,
+                t => _mediaByType = t,
+                CountMediaByTypeAsync,
+                ct
+            );
+            var composedBy = await _api
+                .Umbraco.Management.Api.V1.MediaType[id]
+                .CompositionReferences.GetAsync(cancellationToken: ct);
+            return new TypeUsage(
+                counts.GetValueOrDefault(id),
+                [.. (composedBy ?? []).Select(c => c.Name ?? c.Id?.ToString() ?? "")]
+            );
+        });
 
     /// <summary>
     /// Returns the cached per-type counts, starting the walk on first use. The task itself is

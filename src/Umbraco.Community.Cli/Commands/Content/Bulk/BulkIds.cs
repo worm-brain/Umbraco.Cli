@@ -150,9 +150,8 @@ public static class BulkIds
         if (!TryReadCsv(firstLine, out var records) || records.Count == 0)
             return null;
 
-        var index = Array.FindIndex(
-            records[0],
-            h => string.Equals(h.Trim(), IdField, StringComparison.OrdinalIgnoreCase)
+        var index = Array.FindIndex(records[0], h =>
+            string.Equals(h.Trim(), IdField, StringComparison.OrdinalIgnoreCase)
         );
         return index < 0 ? null : index;
     }

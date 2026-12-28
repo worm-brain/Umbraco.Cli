@@ -72,7 +72,7 @@ public class JsonOutputWriterTests
     {
         // #61: message-shaped success envelopes (delete/publish) are versioned too.
         var (stdout, _) = Capture(() => _writer.WriteMessage(new { id = "1" }, "Done."));
-        var meta = JsonDocument.Parse(stdout).RootElement.GetProperty("meta");
+        var meta = JsonElement.Parse(stdout).GetProperty("meta");
         Assert.Equal("6", meta.GetProperty("schemaVersion").GetString());
     }
 
@@ -106,7 +106,7 @@ public class JsonOutputWriterTests
         var (stdout, _) = Capture(() =>
             _writer.WriteMessage(new { id = "1" }, "Deleted.", "content.delete", 12)
         );
-        var meta = JsonDocument.Parse(stdout).RootElement.GetProperty("meta");
+        var meta = JsonElement.Parse(stdout).GetProperty("meta");
         Assert.Equal("content.delete", meta.GetProperty("command").GetString());
         Assert.Equal(12, meta.GetProperty("durationMs").GetInt64());
         Assert.True(DateTimeOffset.TryParse(meta.GetProperty("timestamp").GetString(), out _));
@@ -129,15 +129,15 @@ public class JsonOutputWriterTests
         );
         var (objectOut, _) = Capture(() => _writer.WriteSuccess(new { id = 1 }, "content.get", 5));
 
-        var tableKeys = JsonDocument
+        var tableKeys = JsonElement
             .Parse(tableOut)
-            .RootElement.GetProperty("meta")
+            .GetProperty("meta")
             .EnumerateObject()
             .Select(p => p.Name)
             .OrderBy(n => n);
-        var objectKeys = JsonDocument
+        var objectKeys = JsonElement
             .Parse(objectOut)
-            .RootElement.GetProperty("meta")
+            .GetProperty("meta")
             .EnumerateObject()
             .Select(p => p.Name)
             .OrderBy(n => n);
@@ -208,7 +208,7 @@ public class JsonOutputWriterTests
                 }
             )
         );
-        var data = JsonDocument.Parse(stdout).RootElement.GetProperty("data");
+        var data = JsonElement.Parse(stdout).GetProperty("data");
         Assert.Equal(["name", "id"], data.EnumerateObject().Select(p => p.Name).ToArray());
     }
 
@@ -221,7 +221,7 @@ public class JsonOutputWriterTests
                 new[] { new { id = "1", name = "A" }, new { id = "2", name = "B" } }
             )
         );
-        var data = JsonDocument.Parse(stdout).RootElement.GetProperty("data");
+        var data = JsonElement.Parse(stdout).GetProperty("data");
         foreach (var item in data.EnumerateArray())
         {
             Assert.True(item.TryGetProperty("id", out _));
@@ -234,7 +234,7 @@ public class JsonOutputWriterTests
     {
         var writer = new JsonOutputWriter(["ID"]); // requested in a different case
         var (stdout, _) = Capture(() => writer.WriteSuccess(new { id = "1", name = "A" }));
-        var data = JsonDocument.Parse(stdout).RootElement.GetProperty("data");
+        var data = JsonElement.Parse(stdout).GetProperty("data");
         Assert.True(data.TryGetProperty("id", out _));
         Assert.False(data.TryGetProperty("name", out _));
     }
@@ -243,7 +243,7 @@ public class JsonOutputWriterTests
     public void WriteSuccess_NoFields_KeepsAllData()
     {
         var (stdout, _) = Capture(() => _writer.WriteSuccess(new { id = "1", name = "A" }));
-        var data = JsonDocument.Parse(stdout).RootElement.GetProperty("data");
+        var data = JsonElement.Parse(stdout).GetProperty("data");
         Assert.Equal(2, data.EnumerateObject().Count());
     }
 
@@ -252,7 +252,7 @@ public class JsonOutputWriterTests
     {
         var writer = new JsonOutputWriter(["id", "nope"]);
         var (stdout, _) = Capture(() => writer.WriteSuccess(new { id = "1", name = "A" }));
-        var data = JsonDocument.Parse(stdout).RootElement.GetProperty("data");
+        var data = JsonElement.Parse(stdout).GetProperty("data");
         Assert.True(data.TryGetProperty("id", out _));
         Assert.False(data.TryGetProperty("nope", out _));
         Assert.Single(data.EnumerateObject());
@@ -264,7 +264,7 @@ public class JsonOutputWriterTests
         // Projection only makes sense for objects; a scalar payload is emitted unchanged.
         var writer = new JsonOutputWriter(["id"]);
         var (stdout, _) = Capture(() => writer.WriteSuccess(42));
-        var data = JsonDocument.Parse(stdout).RootElement.GetProperty("data");
+        var data = JsonElement.Parse(stdout).GetProperty("data");
         Assert.Equal(42, data.GetInt32());
     }
 
@@ -282,7 +282,7 @@ public class JsonOutputWriterTests
                 ]
             )
         );
-        var item = JsonDocument.Parse(stdout).RootElement.GetProperty("data")[0];
+        var item = JsonElement.Parse(stdout).GetProperty("data")[0];
         Assert.Equal("textPage", item.GetProperty("contentType").GetString());
         Assert.False(item.TryGetProperty("name", out _));
     }
@@ -338,7 +338,7 @@ public class JsonOutputWriterTests
                 "content.list"
             )
         );
-        var root = JsonDocument.Parse(stderr).RootElement;
+        var root = JsonElement.Parse(stderr);
 
         Assert.Equal(2, root.GetProperty("exitCode").GetInt32());
         Assert.False(root.TryGetProperty("httpStatus", out _));
@@ -355,7 +355,7 @@ public class JsonOutputWriterTests
                 "content.list"
             )
         );
-        var root = JsonDocument.Parse(stderr).RootElement;
+        var root = JsonElement.Parse(stderr);
 
         // #177: it used to sit at the top level, so the error envelope was the one shape that did
         // not carry a meta object at all.
@@ -393,7 +393,7 @@ public class JsonOutputWriterTests
                 "17.3.5"
             )
         );
-        var root = JsonDocument.Parse(stderr).RootElement;
+        var root = JsonElement.Parse(stderr);
         Assert.Equal("server_error", root.GetProperty("category").GetString());
         Assert.Equal("17.3.5", root.GetProperty("serverVersion").GetString());
     }
@@ -411,7 +411,7 @@ public class JsonOutputWriterTests
                 "content.delete"
             )
         );
-        var root = JsonDocument.Parse(stderr).RootElement;
+        var root = JsonElement.Parse(stderr);
 
         Assert.Equal("cancelled", root.GetProperty("category").GetString());
         Assert.False(root.TryGetProperty("serverVersion", out _));
@@ -429,7 +429,7 @@ public class JsonOutputWriterTests
                 "content.delete"
             )
         );
-        var meta = JsonDocument.Parse(stderr).RootElement.GetProperty("meta");
+        var meta = JsonElement.Parse(stderr).GetProperty("meta");
 
         Assert.Equal("content.delete", meta.GetProperty("command").GetString());
         Assert.True(meta.TryGetProperty("timestamp", out _), "meta.timestamp is missing");
@@ -485,7 +485,7 @@ public class JsonOutputWriterTests
                 ]
             )
         );
-        var item = JsonDocument.Parse(stdout).RootElement.GetProperty("data")[0];
+        var item = JsonElement.Parse(stdout).GetProperty("data")[0];
         Assert.Equal("textPage", item.GetProperty("contentType").GetString());
         Assert.Equal("7", item.GetProperty("versionId").GetString());
     }
@@ -515,7 +515,7 @@ public class JsonOutputWriterTests
         var (stdout, _) = Capture(() =>
             _writer.WriteMessage(new { id = "3f7a8b2e" }, "Item deleted.")
         );
-        var root = JsonDocument.Parse(stdout).RootElement;
+        var root = JsonElement.Parse(stdout);
 
         Assert.Equal(
             ("3f7a8b2e", false),

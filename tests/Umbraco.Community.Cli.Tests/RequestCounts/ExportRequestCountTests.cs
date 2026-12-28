@@ -28,10 +28,8 @@ public sealed class ExportRequestCountTests : IDisposable
         var type = Guid.NewGuid();
         var documents = new FakeTree();
         var roots = documents.AddMany(3, null, i => FakeUmbraco.DocumentItem($"Root {i}", type));
-        var children = documents.AddMany(
-            2,
-            roots[0],
-            i => FakeUmbraco.DocumentItem($"Child {i}", type)
+        var children = documents.AddMany(2, roots[0], i =>
+            FakeUmbraco.DocumentItem($"Child {i}", type)
         );
         documents.AddMany(1, children[0], i => FakeUmbraco.DocumentItem($"Leaf {i}", type));
         var cli = new HttpCli(FakeUmbraco.ContentSite(documents));
@@ -41,8 +39,9 @@ public sealed class ExportRequestCountTests : IDisposable
 
         // Assert
         run.HasRequestCount(
-            (1 + 2) + 6,
-            "1 root level + 1 level per node with children, + 1 body read per document"
+            (1 + 2) + 6 + 1,
+            "1 root level + 1 level per node with children, + 1 body read per document, + 1 "
+                + "server/information read for the umbracoVersion header (ADR 0016)"
         );
     }
 
@@ -59,10 +58,11 @@ public sealed class ExportRequestCountTests : IDisposable
         // and user groups - each listed in one page; languages and groups come whole with their
         // list.
         run.HasRequestCount(
-            12 + 4 + 5 * PerKind + 1,
+            12 + 4 + 5 * PerKind + 1 + 1,
             $"1 list page per kind (12) + 1 batch per type kind (4) + 1 read per template, "
                 + $"dictionary item and file ({PerKind} of each of 5 kinds) + 1 manifest read "
-                + "for the dictionary value format (#442)"
+                + "for the dictionary value format (#442) + 1 server/information read for the "
+                + "umbracoVersion header (ADR 0016)"
         );
     }
 
@@ -77,9 +77,10 @@ public sealed class ExportRequestCountTests : IDisposable
 
         // Assert
         run.HasRequestCount(
-            9 + 4 + 2 * PerKind + 1,
+            9 + 4 + 2 * PerKind + 1 + 1,
             $"1 list page per non-file kind (9) + 1 batch per type kind (4) + 1 read per template "
-                + $"and dictionary item ({PerKind} each) + 1 manifest read (#442)"
+                + $"and dictionary item ({PerKind} each) + 1 manifest read (#442) + 1 "
+                + "server/information read (ADR 0016)"
         );
     }
 

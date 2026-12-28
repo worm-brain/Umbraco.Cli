@@ -578,11 +578,7 @@ public class CommandExecutorTests
         Assert.Equal("x", request.GetProperty("body").GetProperty("name").GetString());
         Assert.Equal(
             "content.get",
-            JsonDocument
-                .Parse(stdout)
-                .RootElement.GetProperty("meta")
-                .GetProperty("command")
-                .GetString()
+            JsonElement.Parse(stdout).GetProperty("meta").GetProperty("command").GetString()
         );
     }
 
@@ -611,7 +607,7 @@ public class CommandExecutorTests
             )
         );
 
-        var then = JsonDocument.Parse(stdout).RootElement.GetProperty("data").GetProperty("then");
+        var then = JsonElement.Parse(stdout).GetProperty("data").GetProperty("then");
         Assert.EndsWith("/change-password", then[0].GetProperty("url").GetString());
     }
 
@@ -636,7 +632,7 @@ public class CommandExecutorTests
 
         Assert.Equal(
             (0, "dry-run"),
-            (exit, JsonDocument.Parse(stdout).RootElement.GetProperty("status").GetString())
+            (exit, JsonElement.Parse(stdout).GetProperty("status").GetString())
         );
     }
 
@@ -875,10 +871,7 @@ public class CommandExecutorTests
 
         Assert.Equal(2, exit);
         Assert.False(called); // aborted before the client call
-        Assert.Contains(
-            "allow-list",
-            JsonDocument.Parse(stderr).RootElement.GetProperty("message").GetString()
-        );
+        Assert.Contains("allow-list", JsonElement.Parse(stderr).GetProperty("message").GetString());
         Assert.Equal("not_allowed", CategoryIn(stderr));
     }
 
@@ -996,10 +989,7 @@ public class CommandExecutorTests
 
         Assert.Equal(2, exit);
         Assert.False(called); // the --config file could not loosen the default allow-list
-        Assert.Contains(
-            "allow-list",
-            JsonDocument.Parse(stderr).RootElement.GetProperty("message").GetString()
-        );
+        Assert.Contains("allow-list", JsonElement.Parse(stderr).GetProperty("message").GetString());
     }
 
     [Fact]
@@ -1344,11 +1334,10 @@ public class CommandExecutorTests
 
         Assert.Equal(0, exit);
         Assert.Equal([id1, id2], client.CalledIds);
-        var data = JsonDocument.Parse(stdout).RootElement.GetProperty("data");
+        var data = JsonElement.Parse(stdout).GetProperty("data");
         Assert.Equal(2, data.GetArrayLength());
-        Assert.All(
-            data.EnumerateArray(),
-            item => Assert.Equal("success", item.GetProperty("status").GetString())
+        Assert.All(data.EnumerateArray(), item =>
+            Assert.Equal("success", item.GetProperty("status").GetString())
         );
     }
 
@@ -1378,7 +1367,7 @@ public class CommandExecutorTests
         );
 
         Assert.Equal(1, exit);
-        var data = JsonDocument.Parse(stdout).RootElement.GetProperty("data");
+        var data = JsonElement.Parse(stdout).GetProperty("data");
         Assert.Equal(3, data.GetArrayLength());
         Assert.Equal("success", data[0].GetProperty("status").GetString());
         Assert.Equal("error", data[1].GetProperty("status").GetString());
@@ -1470,7 +1459,7 @@ public class CommandExecutorTests
                 CancellationToken.None
             )
         );
-        return JsonDocument.Parse(stdout).RootElement.Clone();
+        return JsonElement.Parse(stdout).Clone();
     }
 
     [Fact]
@@ -1547,7 +1536,7 @@ public class CommandExecutorTests
         );
 
         Assert.Equal(0, exit);
-        var root = JsonDocument.Parse(stdout).RootElement;
+        var root = JsonElement.Parse(stdout);
         Assert.Equal("dry-run", root.GetProperty("status").GetString());
         var request = root.GetProperty("data")[0].GetProperty("request");
         Assert.Equal("PUT", request.GetProperty("method").GetString());
@@ -1695,7 +1684,7 @@ public class CommandExecutorTests
         Assert.Equal(1, exit);
         Assert.Equal(
             "invalid_argument",
-            JsonDocument.Parse(stderr).RootElement.GetProperty("category").GetString()
+            JsonElement.Parse(stderr).GetProperty("category").GetString()
         );
         Assert.Contains("No ids", stderr);
     }
@@ -1746,7 +1735,7 @@ public class CommandExecutorTests
 
     /// <summary>The <c>category</c> of the error envelope on stderr.</summary>
     private static string? CategoryIn(string stderr) =>
-        JsonDocument.Parse(stderr).RootElement.GetProperty("category").GetString();
+        JsonElement.Parse(stderr).GetProperty("category").GetString();
 
     [Fact]
     public async Task RunObject_Success_MetaCommandIsTheParsedCommandPath()
@@ -1768,11 +1757,7 @@ public class CommandExecutorTests
 
         Assert.Equal(
             "content.domain.get",
-            JsonDocument
-                .Parse(stdout)
-                .RootElement.GetProperty("meta")
-                .GetProperty("command")
-                .GetString()
+            JsonElement.Parse(stdout).GetProperty("meta").GetProperty("command").GetString()
         );
     }
 

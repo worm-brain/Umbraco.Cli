@@ -39,9 +39,8 @@ public class TreeSearchClientTests
         Assert.True(node.HasChildren);
         Assert.Null(node.ParentId);
         // Depth 1 means the child level is NOT walked even though the node has children.
-        Assert.DoesNotContain(
-            handler.Requests,
-            u => u.AbsoluteUri.Contains("tree/document/children")
+        Assert.DoesNotContain(handler.Requests, u =>
+            u.AbsoluteUri.Contains("tree/document/children")
         );
     }
 

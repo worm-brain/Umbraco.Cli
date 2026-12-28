@@ -48,4 +48,27 @@ internal static class TestCliRoot
             new UmbracoManagementClientFactory()
         );
     }
+
+    /// <summary>
+    /// Runs <c>&lt;command&gt; --schema</c> against the real tree and returns the JSON Schema it
+    /// prints. Captures stdout, so only call it from a <c>ConsoleCapture</c> test.
+    /// </summary>
+    /// <param name="command">The command path, e.g. <c>content update</c>.</param>
+    /// <returns>The printed schema.</returns>
+    public static async Task<System.Text.Json.Nodes.JsonNode> PrintedSchemaAsync(string command)
+    {
+        var out_ = Console.Out;
+        var stdout = new StringWriter();
+        Console.SetOut(stdout);
+        try
+        {
+            var exit = await Build().Parse($"{command} --schema").InvokeAsync();
+            Assert.Equal(0, exit);
+        }
+        finally
+        {
+            Console.SetOut(out_);
+        }
+        return System.Text.Json.Nodes.JsonNode.Parse(stdout.ToString())!;
+    }
 }

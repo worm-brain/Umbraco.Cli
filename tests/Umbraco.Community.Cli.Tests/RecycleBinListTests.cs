@@ -70,7 +70,7 @@ public class RecycleBinListTests
         {
             Console.SetOut(orig);
         }
-        return JsonDocument.Parse(sw.ToString()).RootElement.GetProperty("data").Clone();
+        return JsonElement.Parse(sw.ToString()).GetProperty("data").Clone();
     }
 
     [Fact]

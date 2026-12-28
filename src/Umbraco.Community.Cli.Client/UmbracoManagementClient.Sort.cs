@@ -51,23 +51,19 @@ public sealed partial class UmbracoManagementClient
         Guid? parentId,
         IReadOnlyList<Guid> orderedChildIds,
         CancellationToken ct
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var body = new Gen.SortingRequestModel
             {
-                var body = new Gen.SortingRequestModel
-                {
-                    Parent = parentId is { } p ? new Gen.ReferenceByIdModel { Id = p } : null,
-                    Sorting = orderedChildIds
-                        .Select(
-                            (childId, index) =>
-                                new Gen.ItemSortingRequestModel { Id = childId, SortOrder = index }
-                        )
-                        .ToList(),
-                };
-                await put(body, ct);
-                return Empty.Value;
-            }
-        );
+                Parent = parentId is { } p ? new Gen.ReferenceByIdModel { Id = p } : null,
+                Sorting = orderedChildIds
+                    .Select(
+                        (childId, index) =>
+                            new Gen.ItemSortingRequestModel { Id = childId, SortOrder = index }
+                    )
+                    .ToList(),
+            };
+            await put(body, ct);
+            return Empty.Value;
+        });
 }

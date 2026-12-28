@@ -62,9 +62,8 @@ public static class WebhookUpdateCommand
                 "Set exactly the headers and types given, removing any others; none given clears them. Without it headers merge and the type filter is kept.",
         };
         // Replacing drops whatever is not given, which the CLI cannot restore (docs/conventions.md 5.2).
-        cmd.DestructiveWith(
-            replaceOpt,
-            _ => "Replace this webhook's headers and type filter, removing any not given?"
+        cmd.DestructiveWith(replaceOpt, _ =>
+            "Replace this webhook's headers and type filter, removing any not given?"
         );
         cmd.Add(idArg);
         cmd.Add(replaceOpt);

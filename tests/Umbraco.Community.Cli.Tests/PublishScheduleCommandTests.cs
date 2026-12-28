@@ -89,10 +89,7 @@ public class PublishScheduleCommandTests
         {
             Console.SetOut(orig);
         }
-        return System
-            .Text.Json.JsonDocument.Parse(sw.ToString())
-            .RootElement.GetProperty("data")
-            .Clone();
+        return System.Text.Json.JsonElement.Parse(sw.ToString()).GetProperty("data").Clone();
     }
 
     private const string Auth = "--host https://x --token t --output json";
@@ -204,10 +201,7 @@ public class PublishScheduleCommandTests
         {
             Console.SetOut(orig);
         }
-        return System
-            .Text.Json.JsonDocument.Parse(sw.ToString())
-            .RootElement.GetProperty("data")
-            .Clone();
+        return System.Text.Json.JsonElement.Parse(sw.ToString()).GetProperty("data").Clone();
     }
 
     /// <summary>A fake whose publish succeeds, for a document with the given cultures (none = invariant).</summary>

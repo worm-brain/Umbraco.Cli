@@ -46,7 +46,10 @@ everywhere: print the JSON Schema of that body and exit. It's local (no host or 
 `--output` (you always get a bare JSON Schema document, not the envelope), and the allow-list and
 `--readonly` never block it. For the schema nouns (`document-type`, `media-type`, `member-type`,
 `data-type`, `template`) the schema comes from the Management API spec. An `update` schema
-requires no key, because the body is merged.
+requires no key, because the body is merged. Their `create` and `update` also hold the body to
+that schema's keys: a key it doesn't define fails the command (see
+[Authoring schema](#authoring-schema)). The same holds for `content`, `media` and
+`document-blueprint` bodies (see [Editing content](#editing-content)).
 
 Those nouns also take `--example`, which prints a **real** item from the instance (or a minimal
 valid body on a site that has none). It's usually the best starting point for a body you'll edit.
@@ -432,6 +435,17 @@ hold in full. The template survives `--replace` too; change it with `--template 
 `--dry-run` prints the body the server will receive - the quickest way to check a merge does what
 you expect.
 
+A body key that `--schema` doesn't define, at any depth, fails with `invalid_argument` before
+anything is sent, listing each one's JSON path (`$.variants[0].nmae`). This applies to
+`content create` / `update`, `media update` and `document-blueprint create` / `update`. Fix the
+key against `--schema`; don't retry the same body. The keys `get` prints are accepted, so edited
+`content get` or `media get` output, a blueprint `scaffold` and `content create --example` output
+go back as they are. `--schema` marks those keys `"readOnly": true`: they are ignored, so editing
+the top-level `name`, `documentType` or `parent` in a body does nothing. Edit `variants[].name`
+(or pass `--name` to `media update`) to rename, and use `content move` to move. `--allow-unknown-keys` ignores
+unknown keys instead of failing, but it can't send them: these commands read the body into the
+CLI's own request. A key repeated within one object always fails with `invalid_argument`.
+
 See [commands.md](commands.md#property-value-formats-for---json-body) for the value shape each
 property editor expects.
 
@@ -454,6 +468,14 @@ value, and a key you send replaces it whole. Pass `--replace` (with `--yes`) to 
 the whole item. `--schema` prints the body's JSON Schema, and `--example` prints a real item from
 the instance to start from (it needs a host; on a site with none yet, it prints a minimal valid
 body). Both `update` and `create` return the resulting item.
+
+A key the body's schema doesn't define, at any depth, fails with `invalid_argument` before
+anything is sent, and the message lists each one's JSON path (`$.allowedTemplates[0].template`).
+Fix the key or the nesting against `--schema`; don't retry the same body. The read-only keys `get`
+prints (`id`, `isDeletable` and the like) are accepted, so edited `get` output goes back as it is;
+on `update` so is any key the item itself returns, such as Umbraco 18's `allowedInLibrary`. Only if
+you must send a key the CLI's schema lacks and the item does not return, pass
+`--allow-unknown-keys` to send the body unchecked.
 
 A blueprint's scaffold is a valid content body:
 `document-blueprint scaffold <id> | umbraco content create --json-body -` creates a new item from
@@ -697,6 +719,26 @@ umbraco schema apply schema.json && umbraco media apply ./media && umbraco conte
 ```
 
 A media snapshot is a directory (`media.json` plus `files/`), so it can't be piped.
+
+### Sync across an Umbraco upgrade
+
+A schema or content snapshot records the Umbraco version it was exported from
+(`umbracoVersion`). Umbraco majors can rename built-in property editors and change how values are
+stored: Umbraco 19, for one, moves data types to new single and multiple editor aliases
+(`Umbraco.MediaPicker.Single`, `Umbraco.DropDown.Single`, ...) during its upgrade. A snapshot from
+the old major then shows drift that is not real on the upgraded site, and applying it would write
+the old aliases back, undoing the migration, or fail part way with a 400. So when the majors
+differ, `schema diff` and `content diff` print a `warning:` on stderr, and `schema apply` and
+`content apply` refuse (exit `2`, category `refused`) unless `--allow-cross-major` is given.
+
+Keep every environment you sync between on the same major:
+
+1. Upgrade the source and the targets to the new major (the upgrade migrates each site's own data).
+2. Re-export the snapshots from an upgraded site, so they carry the new major's aliases and shapes.
+3. Diff and apply as before.
+
+If the environments must be synced while they are on different majors, diff first, read every
+`Changed` row, and only then apply with `--allow-cross-major`. Media snapshots are not checked.
 
 ### Bulk operations from a query
 

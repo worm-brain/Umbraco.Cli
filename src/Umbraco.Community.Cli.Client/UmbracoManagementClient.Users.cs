@@ -127,26 +127,22 @@ public sealed partial class UmbracoManagementClient
         int skip = 0,
         int take = 20,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var paged = await _api.Umbraco.Management.Api.V1.User.GetAsync(
-                    c =>
-                    {
-                        c.QueryParameters.Skip = skip;
-                        c.QueryParameters.Take = take;
-                    },
-                    ct
-                );
-                return new PagedResponse<UserResponse>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api.Umbraco.Management.Api.V1.User.GetAsync(
+                c =>
                 {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = await LabelUsersAsync([.. (paged?.Items ?? []).Select(MapUser)], ct),
-                };
-            }
-        );
+                    c.QueryParameters.Skip = skip;
+                    c.QueryParameters.Take = take;
+                },
+                ct
+            );
+            return new PagedResponse<UserResponse>
+            {
+                Total = (int)(paged?.Total ?? 0),
+                Items = await LabelUsersAsync([.. (paged?.Items ?? []).Select(MapUser)], ct),
+            };
+        });
 
     /// <summary>Gets a single user by id via <c>GET user/{id}</c> (generated client, #79).</summary>
     /// <param name="id">The user id.</param>
@@ -155,18 +151,13 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<UserResponse>> GetUserByIdAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                // A 200 with no body is not a user (#119).
-                var user =
-                    await _api.Umbraco.Management.Api.V1.User[id].GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No user found with id '{id}'.");
-                return (await LabelUsersAsync([MapUser(user)], ct))[0];
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            // A 200 with no body is not a user (#119).
+            var user = await _api.Umbraco.Management.Api.V1.User[id].GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No user found with id '{id}'.");
+            return (await LabelUsersAsync([MapUser(user)], ct))[0];
+        });
 
     /// <summary>
     /// Invites a user via <c>POST user/invite</c> (generated client). The endpoint sends the
@@ -181,33 +172,26 @@ public sealed partial class UmbracoManagementClient
     public Task<UmbracoResponse<Empty>> InviteUserAsync(
         InviteUserRequest request,
         CancellationToken ct = default
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var groupIds = request
+                .UserGroupIds.Select(g => g.Id)
+                .Concat(await ResolveUserGroupIdsAsync(request.UserGroups, ct));
+            var body = new Gen.InviteUserRequestModel
             {
-                var groupIds = request
-                    .UserGroupIds.Select(g => g.Id)
-                    .Concat(await ResolveUserGroupIdsAsync(request.UserGroups, ct));
-                var body = new Gen.InviteUserRequestModel
-                {
-                    Email = request.Email,
-                    Name = request.Name,
-                    // Umbraco refuses an invite with no userName, and by default one whose
-                    // userName differs from the email (#215), so the email is the default.
-                    UserName = request.UserName ?? request.Email,
-                    Message = request.Message,
-                    UserGroupIds = groupIds
-                        .Select(id => new Gen.ReferenceByIdModel { Id = id })
-                        .ToList(),
-                };
-                await _api.Umbraco.Management.Api.V1.User.Invite.PostAsync(
-                    body,
-                    cancellationToken: ct
-                );
-                return Empty.Value;
-            }
-        );
+                Email = request.Email,
+                Name = request.Name,
+                // Umbraco refuses an invite with no userName, and by default one whose
+                // userName differs from the email (#215), so the email is the default.
+                UserName = request.UserName ?? request.Email,
+                Message = request.Message,
+                UserGroupIds = groupIds
+                    .Select(id => new Gen.ReferenceByIdModel { Id = id })
+                    .ToList(),
+            };
+            await _api.Umbraco.Management.Api.V1.User.Invite.PostAsync(body, cancellationToken: ct);
+            return Empty.Value;
+        });
 
     /// <summary>
     /// Creates a user via <c>POST user</c> and, when a password is given, sets it with
@@ -230,30 +214,24 @@ public sealed partial class UmbracoManagementClient
         // Client-generated id (Umbraco 14+ accepts a supplied GUID), so the password call and the
         // read-back need no Location header parsing.
         var id = request.Id ?? Guid.NewGuid();
-        var created = await GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var groups = await ResolveUserGroupIdsAsync(request.UserGroups, ct);
-                await _api.Umbraco.Management.Api.V1.User.PostAsync(
-                    new Gen.CreateUserRequestModel
-                    {
-                        Id = id,
-                        Email = request.Email,
-                        Name = request.Name,
-                        // As for invites (#215): Umbraco requires a userName, by default the email.
-                        UserName = request.UserName ?? request.Email,
-                        Kind = Gen.UserKindModel.Default,
-                        UserGroupIds =
-                        [
-                            .. groups.Select(g => new Gen.ReferenceByIdModel { Id = g }),
-                        ],
-                    },
-                    cancellationToken: ct
-                );
-                return id;
-            }
-        );
+        var created = await GuardedApiAsync(ct, async () =>
+        {
+            var groups = await ResolveUserGroupIdsAsync(request.UserGroups, ct);
+            await _api.Umbraco.Management.Api.V1.User.PostAsync(
+                new Gen.CreateUserRequestModel
+                {
+                    Id = id,
+                    Email = request.Email,
+                    Name = request.Name,
+                    // As for invites (#215): Umbraco requires a userName, by default the email.
+                    UserName = request.UserName ?? request.Email,
+                    Kind = Gen.UserKindModel.Default,
+                    UserGroupIds = [.. groups.Select(g => new Gen.ReferenceByIdModel { Id = g })],
+                },
+                cancellationToken: ct
+            );
+            return id;
+        });
         if (!created.IsSuccess || string.IsNullOrEmpty(request.Password))
             return created;
 
@@ -332,57 +310,51 @@ public sealed partial class UmbracoManagementClient
         Guid id,
         UpdateUserRequest request,
         CancellationToken ct
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                var user = _api.Umbraco.Management.Api.V1.User[id];
-                var current =
-                    await user.GetAsync(cancellationToken: ct)
-                    ?? throw NotFound($"No user found with id '{id}'.");
-                // Resolved before the write, so a mistyped group changes nothing.
-                var groups = request.UserGroups is { Count: > 0 } given
-                    ?
-                    [
-                        .. (await ResolveUserGroupIdsAsync(given, ct)).Select(
-                            g => new Gen.ReferenceByIdModel { Id = g }
-                        ),
-                    ]
-                    : current.UserGroupIds ?? [];
-                // A login name that mirrors the email follows a new email, as the backoffice
-                // does: Umbraco's default UsernameIsEmail setting rejects the PUT with
-                // UserNameIsNotEmail otherwise. A distinct login name is left alone.
-                var userName =
-                    request.UserName
-                    ?? (
-                        request.Email is not null
-                        && string.Equals(
-                            current.UserName,
-                            current.Email,
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                            ? request.Email
-                            : current.UserName
-                    );
-                await user.PutAsync(
-                    new Gen.UpdateUserRequestModel
-                    {
-                        Email = request.Email ?? current.Email,
-                        UserName = userName,
-                        Name = request.Name ?? current.Name,
-                        UserGroupIds = groups,
-                        LanguageIsoCode = request.LanguageIsoCode ?? current.LanguageIsoCode,
-                        DocumentStartNodeIds = current.DocumentStartNodeIds ?? [],
-                        MediaStartNodeIds = current.MediaStartNodeIds ?? [],
-                        HasDocumentRootAccess = current.HasDocumentRootAccess ?? false,
-                        HasMediaRootAccess = current.HasMediaRootAccess ?? false,
-                    },
-                    cancellationToken: ct
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var user = _api.Umbraco.Management.Api.V1.User[id];
+            var current = await user.GetAsync(cancellationToken: ct)
+                ?? throw NotFound($"No user found with id '{id}'.");
+            // Resolved before the write, so a mistyped group changes nothing.
+            var groups = request.UserGroups is { Count: > 0 } given
+                ?
+                [
+                    .. (await ResolveUserGroupIdsAsync(given, ct)).Select(
+                        g => new Gen.ReferenceByIdModel { Id = g }
+                    ),
+                ]
+                : current.UserGroupIds ?? [];
+            // A login name that mirrors the email follows a new email, as the backoffice
+            // does: Umbraco's default UsernameIsEmail setting rejects the PUT with
+            // UserNameIsNotEmail otherwise. A distinct login name is left alone.
+            var userName = request.UserName
+                ?? (
+                    request.Email is not null
+                    && string.Equals(
+                        current.UserName,
+                        current.Email,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                        ? request.Email
+                        : current.UserName
                 );
-                return Empty.Value;
-            }
-        );
+            await user.PutAsync(
+                new Gen.UpdateUserRequestModel
+                {
+                    Email = request.Email ?? current.Email,
+                    UserName = userName,
+                    Name = request.Name ?? current.Name,
+                    UserGroupIds = groups,
+                    LanguageIsoCode = request.LanguageIsoCode ?? current.LanguageIsoCode,
+                    DocumentStartNodeIds = current.DocumentStartNodeIds ?? [],
+                    MediaStartNodeIds = current.MediaStartNodeIds ?? [],
+                    HasDocumentRootAccess = current.HasDocumentRootAccess ?? false,
+                    HasMediaRootAccess = current.HasMediaRootAccess ?? false,
+                },
+                cancellationToken: ct
+            );
+            return Empty.Value;
+        });
 
     /// <summary>Sets a user's password via <c>POST user/{id}/change-password</c> (an admin change).</summary>
     /// <param name="id">The user id.</param>
@@ -393,20 +365,16 @@ public sealed partial class UmbracoManagementClient
         Guid id,
         string password,
         CancellationToken ct
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api
-                    .Umbraco.Management.Api.V1.User[id]
-                    .ChangePassword.PostAsync(
-                        new Gen.ChangePasswordUserRequestModel { NewPassword = password },
-                        cancellationToken: ct
-                    );
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            await _api
+                .Umbraco.Management.Api.V1.User[id]
+                .ChangePassword.PostAsync(
+                    new Gen.ChangePasswordUserRequestModel { NewPassword = password },
+                    cancellationToken: ct
+                );
+            return Empty.Value;
+        });
 
     /// <summary>Disables or enables a user via <c>POST user/disable</c> or <c>POST user/enable</c>.</summary>
     /// <param name="id">The user id.</param>
@@ -417,86 +385,61 @@ public sealed partial class UmbracoManagementClient
         Guid id,
         bool disabled,
         CancellationToken ct
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                List<Gen.ReferenceByIdModel> ids = [new() { Id = id }];
-                if (disabled)
-                    await _api.Umbraco.Management.Api.V1.User.Disable.PostAsync(
-                        new Gen.DisableUserRequestModel { UserIds = ids },
-                        cancellationToken: ct
-                    );
-                else
-                    await _api.Umbraco.Management.Api.V1.User.Enable.PostAsync(
-                        new Gen.EnableUserRequestModel { UserIds = ids },
-                        cancellationToken: ct
-                    );
-                return Empty.Value;
-            }
-        );
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            List<Gen.ReferenceByIdModel> ids = [new() { Id = id }];
+            if (disabled)
+                await _api.Umbraco.Management.Api.V1.User.Disable.PostAsync(
+                    new Gen.DisableUserRequestModel { UserIds = ids },
+                    cancellationToken: ct
+                );
+            else
+                await _api.Umbraco.Management.Api.V1.User.Enable.PostAsync(
+                    new Gen.EnableUserRequestModel { UserIds = ids },
+                    cancellationToken: ct
+                );
+            return Empty.Value;
+        });
 
     /// <summary>Clears a user's lockout via <c>POST user/unlock</c>.</summary>
     /// <param name="id">The user id.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>An empty success, or a mapped failure.</returns>
     private Task<UmbracoResponse<Empty>> UnlockUserAsync(Guid id, CancellationToken ct) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
-            {
-                await _api.Umbraco.Management.Api.V1.User.Unlock.PostAsync(
-                    new Gen.UnlockUsersRequestModel { UserIds = [new() { Id = id }] },
-                    cancellationToken: ct
-                );
-                return Empty.Value;
-            }
-        );
+        GuardedApiAsync(ct, async () =>
+        {
+            await _api.Umbraco.Management.Api.V1.User.Unlock.PostAsync(
+                new Gen.UnlockUsersRequestModel { UserIds = [new() { Id = id }] },
+                cancellationToken: ct
+            );
+            return Empty.Value;
+        });
 
     /// <inheritdoc />
     public async Task<UmbracoResponse<Empty>> DeleteUserAsync(
         Guid id,
         CancellationToken ct = default
-    ) =>
-        await NameSignedInUsersAsync(
-            [id],
-            await GuardedApiAsync(
-                ct,
-                async () =>
-                {
-                    await _api
-                        .Umbraco.Management.Api.V1.User[id]
-                        .DeleteAsync(cancellationToken: ct);
-                    return Empty.Value;
-                }
-            ),
-            ct
-        );
+    ) => await NameSignedInUsersAsync([id], await GuardedApiAsync(ct, async () =>
+            {
+                await _api.Umbraco.Management.Api.V1.User[id].DeleteAsync(cancellationToken: ct);
+                return Empty.Value;
+            }), ct);
 
     /// <inheritdoc />
     public async Task<UmbracoResponse<Empty>> DeleteUsersAsync(
         IReadOnlyList<Guid> ids,
         CancellationToken ct = default
-    ) =>
-        await NameSignedInUsersAsync(
-            ids,
-            await GuardedApiAsync(
-                ct,
-                async () =>
-                {
-                    await _api.Umbraco.Management.Api.V1.User.DeleteAsync(
-                        new Gen.DeleteUsersRequestModel
-                        {
-                            UserIds = [.. ids.Select(i => new Gen.ReferenceByIdModel { Id = i })],
-                        },
-                        cancellationToken: ct
-                    );
-                    return Empty.Value;
-                }
-            ),
-            ct
-        );
+    ) => await NameSignedInUsersAsync(ids, await GuardedApiAsync(ct, async () =>
+            {
+                await _api.Umbraco.Management.Api.V1.User.DeleteAsync(
+                    new Gen.DeleteUsersRequestModel
+                    {
+                        UserIds = [.. ids.Select(i => new Gen.ReferenceByIdModel { Id = i })],
+                    },
+                    cancellationToken: ct
+                );
+                return Empty.Value;
+            }), ct);
 
     /// <summary>
     /// When Umbraco refuses a delete because a user has signed in

@@ -120,8 +120,8 @@ public class WebhookCommandTests
         }
 
         var headers = System
-            .Text.Json.JsonDocument.Parse(stdout.ToString())
-            .RootElement.GetProperty("data")
+            .Text.Json.JsonElement.Parse(stdout.ToString())
+            .GetProperty("data")
             .GetProperty("headers");
         Assert.Equal("{}", headers.GetRawText().Replace(" ", ""));
     }

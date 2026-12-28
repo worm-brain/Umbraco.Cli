@@ -40,8 +40,12 @@ def main():
         sdks = harness.run(["dotnet", "--list-sdks"], capture_output=True).stdout
         runtimes = harness.run(["dotnet", "--list-runtimes"], capture_output=True).stdout
         sdk_majors = {int(line.split(".")[0]) for line in sdks.splitlines() if line[:1].isdigit()}
-        check(any(m >= 10 for m in sdk_majors), ".NET SDK 10+ (Umbraco 17 sites)",
-              ".NET SDK 10 or later is required to build Umbraco 17 sites")
+        # global.json pins SDK 11 for the CLI; the spawned sites build with the SDK their Umbraco
+        # major needs (umbraco-spawn-harness pins it per site): 10 for 17 and 18, 11 for 19.
+        check(11 in sdk_majors, ".NET SDK 11 (the CLI's global.json, Umbraco 19 sites)",
+              ".NET SDK 11 is required: global.json pins it, and Umbraco 19 sites build with it")
+        check(10 in sdk_majors, ".NET SDK 10 (Umbraco 17 and 18 sites)",
+              ".NET SDK 10 is required to build Umbraco 17 and 18 sites")
         check("Microsoft.NETCore.App 10." in runtimes, ".NET 10 runtime (the CLI targets net10.0)",
               ".NET 10 runtime is required to run the CLI (it comes with SDK 10)")
         check("Microsoft.AspNetCore.App 10." in runtimes, "ASP.NET Core 10 runtime", "ASP.NET Core 10 runtime is missing")

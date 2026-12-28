@@ -46,14 +46,11 @@ public class TokenRefreshHandlerTests
     private static TokenRefreshState Refreshing(string to, Action? onRefresh = null)
     {
         var state = new TokenRefreshState();
-        state.Reset(
-            "stale",
-            _ =>
-            {
-                onRefresh?.Invoke();
-                return Task.FromResult(to);
-            }
-        );
+        state.Reset("stale", _ =>
+        {
+            onRefresh?.Invoke();
+            return Task.FromResult(to);
+        });
         return state;
     }
 

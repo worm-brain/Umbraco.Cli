@@ -3,18 +3,23 @@ namespace Umbraco.Community.Cli.Client;
 /// <summary>
 /// Examine resources on <see cref="UmbracoManagementClient"/> (issue #121): indexes (list/get/rebuild)
 /// and searchers (list/query). Index and searcher keys are string names, not GUIDs.
+/// <para>
+/// Umbraco 19 replaced Examine management with Umbraco Search and removed the <c>indexer</c> and
+/// <c>searcher</c> endpoints, so on 19 and later every call here goes to the Umbraco Search
+/// endpoints instead (<c>UmbracoManagementClient.UmbracoSearch.cs</c>, ADR 0014).
+/// </para>
 /// </summary>
 public sealed partial class UmbracoManagementClient
 {
     /// <inheritdoc />
-    public Task<UmbracoResponse<PagedResponse<IndexResponse>>> GetIndexersAsync(
+    public async Task<UmbracoResponse<PagedResponse<IndexResponse>>> GetIndexersAsync(
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+        UsesUmbracoSearch(await GetServerVersionAsync(ct))
+            ? await GetSearchIndexesAsync(skip, take, ct)
+            : await GuardedApiAsync(ct, async () =>
             {
                 var paged = await _api.Umbraco.Management.Api.V1.Indexer.GetAsync(
                     c =>
@@ -29,53 +34,49 @@ public sealed partial class UmbracoManagementClient
                     Total = (int)(paged?.Total ?? 0),
                     Items = (paged?.Items ?? []).Select(MapIndex).ToList(),
                 };
-            }
-        );
+            });
 
     /// <inheritdoc />
-    public Task<UmbracoResponse<IndexResponse>> GetIndexerAsync(
+    public async Task<UmbracoResponse<IndexResponse>> GetIndexerAsync(
         string name,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+        UsesUmbracoSearch(await GetServerVersionAsync(ct))
+            ? await GetSearchIndexAsync(name, ct)
+            : await GuardedApiAsync(ct, async () =>
             {
                 // A 200 with no body is not an indexer (#119).
-                var i =
-                    await _api
-                        .Umbraco.Management.Api.V1.Indexer[name]
-                        .GetAsync(cancellationToken: ct)
+                var i = await _api
+                    .Umbraco.Management.Api.V1.Indexer[name]
+                    .GetAsync(cancellationToken: ct)
                     ?? throw NotFound($"No indexer found with name '{name}'.");
                 return MapIndex(i);
-            }
-        );
+            });
 
     /// <inheritdoc />
-    public Task<UmbracoResponse<Empty>> RebuildIndexAsync(
+    public async Task<UmbracoResponse<Empty>> RebuildIndexAsync(
         string name,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+        UsesUmbracoSearch(await GetServerVersionAsync(ct))
+            ? await RebuildSearchIndexAsync(name, ct)
+            : await GuardedApiAsync(ct, async () =>
             {
                 await _api
                     .Umbraco.Management.Api.V1.Indexer[name]
                     .Rebuild.PostAsync(cancellationToken: ct);
                 return Empty.Value;
-            }
-        );
+            });
 
     /// <inheritdoc />
-    public Task<UmbracoResponse<PagedResponse<SearcherResponse>>> GetSearchersAsync(
+    public async Task<UmbracoResponse<PagedResponse<SearcherResponse>>> GetSearchersAsync(
         int skip = 0,
         int take = 100,
         CancellationToken ct = default
     ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+        UsesUmbracoSearch(await GetServerVersionAsync(ct))
+            ? await GetSearchSearchersAsync(skip, take, ct)
+            : await GuardedApiAsync(ct, async () =>
             {
                 var paged = await _api.Umbraco.Management.Api.V1.Searcher.GetAsync(
                     c =>
@@ -92,8 +93,7 @@ public sealed partial class UmbracoManagementClient
                         .Select(s => new SearcherResponse { Name = s.Name ?? "" })
                         .ToList(),
                 };
-            }
-        );
+            });
 
     /// <inheritdoc />
     /// <remarks>
@@ -110,6 +110,9 @@ public sealed partial class UmbracoManagementClient
         CancellationToken ct = default
     )
     {
+        if (UsesUmbracoSearch(await GetServerVersionAsync(ct)))
+            return await QuerySearchIndexAsync(name, term, skip, take, ct);
+
         var result = await QueryAsync(name);
         if (result.StatusCode != 404)
             return result;
@@ -131,42 +134,47 @@ public sealed partial class UmbracoManagementClient
         int skip,
         int take,
         CancellationToken ct
-    ) =>
-        GuardedApiAsync(
-            ct,
-            async () =>
+    ) => GuardedApiAsync(ct, async () =>
+        {
+            var paged = await _api
+                .Umbraco.Management.Api.V1.Searcher[name]
+                .Query.GetAsync(
+                    c =>
+                    {
+                        c.QueryParameters.Term = term;
+                        c.QueryParameters.Skip = skip;
+                        c.QueryParameters.Take = take;
+                    },
+                    ct
+                );
+            return new PagedResponse<SearchResultResponse>
             {
-                var paged = await _api
-                    .Umbraco.Management.Api.V1.Searcher[name]
-                    .Query.GetAsync(
-                        c =>
-                        {
-                            c.QueryParameters.Term = term;
-                            c.QueryParameters.Skip = skip;
-                            c.QueryParameters.Take = take;
-                        },
-                        ct
-                    );
-                return new PagedResponse<SearchResultResponse>
-                {
-                    Total = (int)(paged?.Total ?? 0),
-                    Items = (paged?.Items ?? [])
-                        .Select(r => new SearchResultResponse
-                        {
-                            Id = r.Id ?? "",
-                            Score = r.Score ?? 0f,
-                            Fields = (r.Fields ?? [])
-                                .Select(f => new SearchResultField
-                                {
-                                    Name = f.Name ?? "",
-                                    Values = f.Values ?? [],
-                                })
-                                .ToList(),
-                        })
-                        .ToList(),
-                };
-            }
-        );
+                Total = (int)(paged?.Total ?? 0),
+                Items = (paged?.Items ?? [])
+                    .Select(r => new SearchResultResponse
+                    {
+                        Id = r.Id ?? "",
+                        Score = r.Score ?? 0f,
+                        Fields = (r.Fields ?? [])
+                            .Select(f => new SearchResultField
+                            {
+                                Name = f.Name ?? "",
+                                Values = f.Values ?? [],
+                            })
+                            .ToList(),
+                    })
+                    .ToList(),
+            };
+        });
+
+    /// <summary>
+    /// Whether the server manages its indexes with Umbraco Search (19 and later) rather than
+    /// Examine. An unknown version uses Examine, the endpoints every supported major before 19 has.
+    /// </summary>
+    /// <param name="serverVersion">The server's version from <c>server/information</c>, or null.</param>
+    /// <returns>True for Umbraco 19 or later.</returns>
+    internal static bool UsesUmbracoSearch(string? serverVersion) =>
+        VersionSupport.MajorOf(serverVersion) >= 19;
 
     /// <summary>Maps a generated index model to the command-facing DTO.</summary>
     /// <param name="i">The generated model.</param>
